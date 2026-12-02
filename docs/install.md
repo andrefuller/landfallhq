@@ -2,6 +2,8 @@
 
 # Install and run
 
+Start landfallhq with Docker, create your account, keep the encryption key in the macOS Keychain if you want, and add the PDF service.
+
 ## First run (Linux and Windows)
 
 Requires [Docker](https://docs.docker.com/get-started/get-docker/) with Compose, and Git. These steps work on Linux and Windows (PowerShell or cmd); Mac users see below.
@@ -36,15 +38,15 @@ Requires [Docker](https://docs.docker.com/get-started/get-docker/) with Compose,
    docker compose logs app
    ```
 
-   Look for the line `landfallhq: no account yet. Open http://localhost:8090/login and enter setup code XXXX-XXXX`. If the line isn't there yet, wait a few seconds and run it again; if there are several, use the last one.
+   Look for the line `landfallhq: no account yet. Open http://localhost:8090/login and enter setup code ABCD-2345`. If the line isn't there yet, wait a few seconds and run it again; if there are several, use the last one.
 
 6. Open <http://localhost:8090>, fill in the "Create your account" form with that setup code, then go to **Pipeline → Add job** and add your first job.
 
 Run every later Compose command the same way, for example `docker compose ps`, `docker compose logs -f` and `docker compose down`. Compose refuses to run without the key, so a missing key stops you instead of starting a keyless app.
 
-If you would rather create the account on the command line, run `docker compose exec app landfall user:create --username <you>`. The account is created once; after that, setup is closed.
+To create the account on the command line instead, run `docker compose exec app landfall user:create --username your_username`. The account is created once; after that, setup is closed.
 
-Reset a forgotten password with `docker compose exec app landfall user:reset-password --username <you>` (on a Mac: `pnpm dc exec app landfall user:reset-password --username <you>`).
+Reset a forgotten password with `docker compose exec app landfall user:reset-password --username your_username` (on a Mac: `pnpm dc exec app landfall user:reset-password --username your_username`).
 
 ## On a Mac: keep the key in the Keychain
 
@@ -62,7 +64,7 @@ Leave `LANDFALL_SECRET_KEY` empty in `.env`. Then use `pnpm dc` in place of `doc
 
 `pnpm dc` also stamps the current git commit into the image (with `-dirty` if you have uncommitted changes). Settings → General shows it next to the version from `package.json`, and so does the first log line, so you can tell which build is running.
 
-`landfall user:create` is the alternative to the browser form: `pnpm dc exec app landfall user:create --username <you>`.
+`landfall user:create` is the alternative to the browser form: `pnpm dc exec app landfall user:create --username your_username`.
 
 ## PDF service (Gotenberg)
 

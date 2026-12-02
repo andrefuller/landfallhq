@@ -2,6 +2,8 @@
 
 # landfallhq docs
 
+Guides for setting up landfallhq, using each part of the app, and working on the code.
+
 ## Set up
 
 | Page | What's in it |
@@ -34,5 +36,4 @@
 | Page | What's in it |
 | --- | --- |
 | [Development](development.md) | Running from source and the checks |
-| [Live check](live-check.md) | The live checks still to run, as one checklist |
 | [Brand](brand/USAGE.md) | The logo, colours and icon files |

@@ -1,5 +1,7 @@
 # Security policy
 
+How to report a security problem in landfallhq, which versions get fixes, and the setup it's built for.
+
 ## Report a vulnerability
 
 Please report security problems privately. Don't open a public issue.

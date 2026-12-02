@@ -2,6 +2,8 @@
 
 # Data, backups and updates
 
+Where your data lives, how backups and restores work, how to export everything, and how dependency updates and releases are handled.
+
 ## Data and backups
 
 All data lives in the `landfallhq-data` Docker volume: one SQLite file (`/data/landfall.db`) plus `uploads/` and `logos/`.
@@ -10,7 +12,7 @@ All data lives in the `landfallhq-data` Docker volume: one SQLite file (`/data/l
 
 **Pruning.** Only nightly files older than the keep days are deleted. Manual backups and any other file are never pruned.
 
-**Manual backup.** `docker compose exec app landfall backup [label]` (on a Mac, `pnpm backup [label]`) writes `landfallhq-YYYY-MM-DD-pre-<label>.tgz` and prints the file name. Pass the label without `pre-`: it is 1 to 40 lowercase letters, digits and `-`, and defaults to `manual`. A second one with the same label on the same day never replaces the first: it gets `-2` (then `-3`, …), as in `landfallhq-YYYY-MM-DD-pre-<label>-2.tgz`. Run it before anything risky, for example `docker compose exec app landfall backup upgrade`.
+**Manual backup.** `docker compose exec app landfall backup [label]` (on a Mac, `pnpm backup [label]`) writes `landfallhq-YYYY-MM-DD-pre-label.tgz` and prints the file name; for example, `landfall backup upgrade` writes `landfallhq-2026-12-02-pre-upgrade.tgz`. Pass the label without `pre-`: it is 1 to 40 lowercase letters, digits and `-`, and defaults to `manual`. A second one with the same label on the same day never replaces the first: it gets `-2` (then `-3`, …), as in `landfallhq-YYYY-MM-DD-pre-label-2.tgz`. Run it before anything risky, for example `docker compose exec app landfall backup upgrade`.
 
 On a Mac, run the `docker compose` commands on this page as `pnpm dc …` so they get the key from the Keychain.
 
@@ -29,9 +31,9 @@ It restores the same way as the others (below).
 
 **Where they go.** The host folder `../landfallhq-backups` (next to this project), or the folder in `LANDFALL_BACKUP_DIR` (use the same path in the restore command below). It is mounted at `/backups` in the app, and `BACKUP_DIR=/backups` is set in `compose.yaml`.
 
-On Linux, create the folder first and let the container's `node` user (uid 1000) write to it, e.g. `mkdir -p ../landfallhq-backups && sudo chown 1000 ../landfallhq-backups`. Otherwise Docker creates it owned by root and every backup fails with EACCES.
+On Linux, create the folder first and let the container's `node` user (uid 1000) write to it, e.g. `mkdir -p ../landfallhq-backups && sudo chown 1000 ../landfallhq-backups`. Otherwise Docker creates it owned by root, and every backup fails with a permission error (`EACCES`), shown in Settings → Data and in the log as `landfallhq: backup failed: …`.
 
-**Leftover files.** A backup that is cut off can leave `.tmp-*` folders and `*.partial` files in the backup folder. While a backup runs it holds `.backup.lock` in the folder, so the app and a manual backup never run one at the same time. The lock records the process that holds it: a lock whose process is gone (a manual backup stopped with Ctrl-C, or an app that restarted), or one older than an hour, is treated as left over and replaced. If two backups find the same old lock at once, only one takes it and the other stops as busy. The backup that takes it removes all leftovers, since only the lock holder writes them. Each archive is flushed to disk before it gets its final name. Don't keep your own files with those names there.
+**Leftover files.** A backup that is cut off can leave `.tmp-*` folders and `*.partial` files in the backup folder. While a backup runs it holds `.backup.lock` in the folder, so the app and a manual backup never run one at the same time. The lock records which process holds it. A lock is treated as left over and replaced when its process is gone (a manual backup stopped with Ctrl-C, or an app that restarted) or it's older than an hour. If two backups find the same old lock at once, only one takes it and the other stops as busy. The backup that takes it removes all leftovers, since only the lock holder writes them. Each archive is flushed to disk before it gets its final name. Don't keep your own files with those names there.
 
 **Restore.** Stop the app, extract the archive into the volume, start the app:
 

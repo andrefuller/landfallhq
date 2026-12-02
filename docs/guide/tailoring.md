@@ -72,7 +72,7 @@ If you close the review with unsaved edits, it asks before discarding them.
 - In **Versions**, your working version says **Edit**; older ones say **Open** and are read-only.
 - Approval is checked by the server against your current facts.
 - Approving keeps a copy of what the version shows (contact details, roles, companies, education; for a cover letter: name, company, date), so its PDF keeps showing what you approved. Drafts always use your current profile.
-- If you later change or delete something an approved resume shows (a role, bullet, skill, education entry or your name), change your name after approving a cover letter, or change the company color, it says "Your profile changed since you approved this". No new PDF and not ready to apply until you choose **Approve again**.
+- An approved version says "Your profile changed since you approved this" when you later change or delete something it shows (a role, bullet, skill, education entry or your name), change your name after approving a cover letter, or change the company color. It makes no new PDF and isn't ready to apply until you choose **Approve again**.
 - An unapproved version previews with a "Draft" watermark.
 
 </details>
@@ -132,7 +132,7 @@ The review sheet has four tabs: Resume, Cover letter, Answers and Apply. The sam
 <details>
 <summary><b>Answers and standard answers</b></summary>
 
-- An AI answer on a standard-answer topic (sponsorship, visas, right to work, pay, notice, start date, relocation) is dropped. A false positive just means you write that answer yourself.
+- An AI answer on a standard-answer topic (sponsorship, visas, right to work, pay, notice, start date, relocation) is dropped. A false positive means you write that answer yourself.
 - Each answer and each standard answer has a Copy button.
 - Until a version exists, standard answers are read-only. You can use them as a starting version to edit per job.
 - **Draft again** with unsaved edits asks first.

@@ -26,10 +26,17 @@ Ask about your search in plain words. Answers come from your data, with links to
 <details>
 <summary><b>What is sent and what is checked</b></summary>
 
-- Each question sends your question, the chat's earlier messages and what the chat looks up for it: jobs with their activity and fit, matches, email waiting on you, contacts (name, title, company, notes and your history with them), companies, your profile, rounds, tasks, DOL entries and the DOL audit, offers and their weighing, the wrap-up, Analytics numbers and sections of these guides. Email addresses, phone numbers and links are removed, even from notes and email summaries; a contact's email address and phone number are never sent.
+- Each question sends your question, the chat's earlier messages and what the chat looks up for it:
+  - jobs with their activity and fit, matches, and email waiting on you
+  - contacts (name, title, company, notes and your history with them) and companies
+  - your profile, rounds and tasks
+  - DOL entries and the DOL audit
+  - offers and their weighing, the wrap-up, and Analytics numbers
+  - sections of these guides
+- Email addresses, phone numbers and links are removed, even from notes and email summaries. A contact's email address and phone number are never sent.
 - An email's attachments are sent by file name only, with your first and last name replaced by "your name".
 - It also sends the app's version, the model's name and, while DOL tracking is on, how many activities a week it needs.
-- It also says which page you asked from, so "this job" means the job you have open. On Pipeline that is the open job's company and title; on DOL, the week shown; elsewhere just the page's name.
+- It also says which page you asked from, so "this job" means the job you have open. On Pipeline that is the open job's company and title; on DOL, the week shown; elsewhere, only the page's name.
 - A job's tailored resume, cover letter and application answers (the latest version of each) are sent only when the AI judges your question is about them, such as "what does my Tidewater cover letter open with?". Your name and contact details aren't in them; those are added only when a document is printed.
 - It never sends email or your contact details.
 - Every number in an answer must come from what was looked up, your question or the chat. An answer that tells you which job to take is dropped.
