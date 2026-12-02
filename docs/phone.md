@@ -8,7 +8,7 @@ The app port stays on `127.0.0.1`; Tailscale forwards to it over HTTPS, so only 
 2. Let the app accept that address. In `.env`, add it to `ALLOWED_ORIGINS`, comma-separated, exactly as shown: `https://`, no port, no trailing slash.
 
    ```sh
-   ALLOWED_ORIGINS=http://localhost:5173,https://<name>.<tailnet>.ts.net
+   ALLOWED_ORIGINS=https://<name>.<tailnet>.ts.net
    ```
 
    Without it, pages load but every login, save and swipe is refused. Leave `PUBLIC_ORIGIN=http://localhost:8090`: Google's redirect address and calendar event links keep using localhost, so connect Google from the machine running the app.

@@ -76,7 +76,7 @@ Paste a recruiter thread (LinkedIn message or email) from the paste box or a con
 
 - Default model `qwen2.5:7b-instruct`; if too slow, use `qwen2.5:3b-instruct` (set in **Settings → AI**).
 - Base URL defaults to `http://host.docker.internal:11434/api`; change it under Provider keys. No redeploy needed.
-- On Linux with Docker Engine, `host.docker.internal` doesn't exist by default: add `extra_hosts: ["host.docker.internal:host-gateway"]` to the `app` service in a Compose override file, and start Ollama with `OLLAMA_HOST=0.0.0.0` so it listens beyond 127.0.0.1.
+- On Linux with Docker Engine, `host.docker.internal` doesn't exist by default: add `extra_hosts: ["host.docker.internal:host-gateway"]` to the `app` service in a Compose override file, and have Ollama listen on Docker's bridge address instead of 127.0.0.1: `OLLAMA_HOST=172.17.0.1:11434` (`ip -4 addr show docker0` shows yours). Docker must be running before Ollama starts, and the `ollama` command on the host needs the same `OLLAMA_HOST`. Don't use `0.0.0.0`: Ollama has no password, so that opens it to your whole network. If you must, block port 11434 from outside with your firewall.
 - Mail AI runs one message at a time, off the request path. Replies on Claude never wait on Ollama.
 
 </details>
