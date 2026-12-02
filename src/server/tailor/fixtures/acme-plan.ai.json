@@ -1,0 +1,42 @@
+{
+	"headline": "Staff Engineer",
+	"summary": {
+		"text": "Platform engineer who builds reliable cloud services on AWS.",
+		"factIds": [41, 11]
+	},
+	"roles": [
+		{
+			"roleId": 1,
+			"bullets": [
+				{ "factId": 11, "text": "Cut AWS costs 30% across 12 services", "replaces": null },
+				{
+					"factId": 10,
+					"text": "Led the migration of 40 services to Kubernetes",
+					"replaces": null
+				},
+				{
+					"factId": 14,
+					"text": "Ran weekly architecture reviews for the platform team",
+					"replaces": 12
+				},
+				{ "factId": 13, "text": "Built the TypeScript billing API", "replaces": null }
+			]
+		},
+		{
+			"roleId": 2,
+			"bullets": [
+				{
+					"factId": 20,
+					"text": "Shipped the React dashboard used by 300 customers",
+					"replaces": null
+				},
+				{ "factId": 21, "text": "Wrote the on-call runbook", "replaces": null }
+			]
+		}
+	],
+	"skills": [
+		{ "label": "Languages", "skillIds": [30, 32, 31] },
+		{ "label": "Frameworks", "skillIds": [33, 34] },
+		{ "label": "Infrastructure", "skillIds": [36, 35] }
+	]
+}

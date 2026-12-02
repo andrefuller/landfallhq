@@ -1,0 +1,1 @@
+ALTER TABLE `match` ADD `workplace` text;

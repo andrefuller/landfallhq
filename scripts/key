@@ -1,0 +1,45 @@
+#!/bin/sh
+# Keeps LANDFALL_SECRET_KEY in the macOS Keychain instead of .env (spec §5: the key must not sit
+# next to the data in plain text). The login keychain is encrypted with your Mac password.
+#   scripts/key init          move the key from .env into Keychain (or generate one)
+#   scripts/key run <cmd...>  run <cmd> with LANDFALL_SECRET_KEY exported from Keychain
+set -eu
+SERVICE=landfallhq
+ACCOUNT=LANDFALL_SECRET_KEY
+
+read_key() { security find-generic-password -a "$ACCOUNT" -s "$SERVICE" -w 2>/dev/null; }
+
+case "${1:-}" in
+init)
+	if read_key >/dev/null; then
+		echo "landfallhq: a key is already in the Keychain (service '$SERVICE'); not overwriting." >&2
+		exit 1
+	fi
+	key=""
+	[ -f .env ] && key=$(sed -n 's/^LANDFALL_SECRET_KEY=//p' .env | tail -n 1)
+	[ -n "$key" ] || key=$(openssl rand -base64 32)
+	# Interactive mode reads the command from stdin, so the key never appears in `ps` output.
+	printf 'add-generic-password -a %s -s %s -w %s -U\n' "$ACCOUNT" "$SERVICE" "$key" | security -i
+	if [ -f .env ]; then
+		tmp=$(mktemp)
+		sed 's/^LANDFALL_SECRET_KEY=.*/LANDFALL_SECRET_KEY=/' .env > "$tmp" && cat "$tmp" > .env && rm -f "$tmp"
+	fi
+	echo "landfallhq: key stored in Keychain (service '$SERVICE') and removed from .env."
+	;;
+run)
+	shift
+	[ $# -gt 0 ] || { echo "usage: scripts/key run <command...>" >&2; exit 2; }
+	if [ -z "${LANDFALL_SECRET_KEY:-}" ]; then
+		LANDFALL_SECRET_KEY=$(read_key) || {
+			echo "landfallhq: no key in the Keychain. Run: scripts/key init" >&2
+			exit 1
+		}
+		export LANDFALL_SECRET_KEY
+	fi
+	exec "$@"
+	;;
+*)
+	echo "usage: scripts/key init | scripts/key run <command...>" >&2
+	exit 2
+	;;
+esac

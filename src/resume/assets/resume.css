@@ -1,0 +1,595 @@
+/*
+ * Resume stylesheet.
+ *
+ * The web view (/resume) uses a light theme regardless of the site's dark mode —
+ * the resume is a document, not a portfolio surface. The print view targets US
+ * Letter with tight margins so the two-page constraint holds.
+ */
+
+:root {
+	--resume-page-max-width: 9.5in;
+	--resume-page-padding-block: 0.75in;
+	--resume-page-padding-inline: 0.85in;
+
+	--resume-ink-strong: #111;
+	--resume-ink: #262626;
+	--resume-ink-muted: #525252;
+	--resume-ink-quiet: #737373;
+	--resume-rule: #d4d4d4;
+	--resume-accent: #1e40af;
+
+	--resume-font-body: "DM Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+	--resume-font-display: "Plus Jakarta Sans", "DM Sans", ui-sans-serif, system-ui, sans-serif;
+}
+
+/* ============================================================
+ * Screen (light document surface)
+ * ============================================================ */
+
+.resume-shell {
+	background: #f5f5f5;
+	color: var(--resume-ink);
+	min-height: 100vh;
+	padding: 2rem 1rem 4rem;
+	font-family: var(--resume-font-body);
+	font-size: 15px;
+	line-height: 1.55;
+}
+
+.resume-toolbar {
+	max-width: var(--resume-page-max-width);
+	margin: 0 auto 1rem;
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 1rem;
+	font-size: 0.875rem;
+}
+
+.resume-back-link {
+	color: var(--resume-ink-muted);
+	text-decoration: none;
+	transition: color 120ms ease;
+}
+
+.resume-back-link:hover,
+.resume-back-link:focus-visible {
+	color: var(--resume-ink-strong);
+}
+
+.resume-download-btn {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.5rem;
+	padding: 0.5rem 0.875rem;
+	background: var(--resume-ink-strong);
+	color: #fff;
+	border-radius: 6px;
+	font-size: 0.875rem;
+	font-weight: 500;
+	text-decoration: none;
+	transition: background-color 120ms ease;
+}
+
+.resume-download-btn:hover,
+.resume-download-btn:focus-visible {
+	background: var(--resume-accent);
+}
+
+.resume-document {
+	background: #fff;
+	color: var(--resume-ink);
+	max-width: var(--resume-page-max-width);
+	margin: 0 auto;
+	padding: var(--resume-page-padding-block) var(--resume-page-padding-inline);
+	box-shadow: 0 4px 24px rgba(0, 0, 0, 0.08);
+	border-radius: 2px;
+}
+
+/* ============================================================
+ * Typography
+ * ============================================================ */
+
+.resume-document h1,
+.resume-document h2,
+.resume-document h3,
+.resume-document h4 {
+	font-family: var(--resume-font-display);
+	color: var(--resume-ink-strong);
+	margin: 0;
+	line-height: 1.2;
+}
+
+.resume-document a {
+	color: var(--resume-accent);
+	text-decoration: none;
+}
+
+.resume-document a:hover {
+	text-decoration: underline;
+}
+
+/* ============================================================
+ * Header
+ * ============================================================ */
+
+.resume-header {
+	/* No rule under the contact details: the space alone starts the first section. */
+	padding-bottom: 1.4rem;
+}
+
+.resume-name {
+	font-size: 2.25rem;
+	font-weight: 700;
+	text-transform: uppercase;
+	letter-spacing: 0.01em;
+	line-height: 1.1;
+	margin: 0;
+}
+
+.resume-title {
+	font-size: 1.15rem;
+	font-weight: 600;
+	color: var(--resume-doc-accent, var(--resume-ink-strong));
+	margin: 0.2rem 0 0;
+}
+
+/* Location and phone on one line, then email and links; each item with its icon. */
+.resume-contact {
+	font-style: normal;
+	margin-top: 0.55rem;
+	font-size: 0.875rem;
+	font-weight: 500;
+	line-height: 1.5;
+	color: var(--resume-ink-strong);
+}
+
+.resume-contact-line {
+	list-style: none;
+	margin: 0;
+	padding: 0;
+	display: flex;
+	flex-wrap: wrap;
+	column-gap: 0.9rem;
+	row-gap: 0.15rem;
+}
+
+.resume-contact-line + .resume-contact-line {
+	margin-top: 0.2rem;
+}
+
+.resume-contact-line li {
+	display: inline-flex;
+	align-items: center;
+	white-space: nowrap;
+}
+
+.resume-icon {
+	flex: none;
+	width: 0.85em;
+	height: 0.85em;
+	margin-right: 0.3rem;
+	color: var(--resume-doc-accent, currentColor);
+}
+
+.resume-document .resume-contact a {
+	color: inherit;
+}
+
+/* ============================================================
+ * Sections
+ * ============================================================ */
+
+.resume-section {
+	margin-top: 2.25rem;
+}
+
+.resume-section-title {
+	font-family: var(--resume-font-display);
+	font-size: 1.15rem;
+	font-weight: 700;
+	letter-spacing: 0.02em;
+	text-transform: uppercase;
+	color: #000;
+	padding-bottom: 0.15rem;
+	border-bottom: 2.5px solid var(--resume-doc-accent, #000);
+	margin-bottom: 0.65rem;
+}
+
+.resume-section-body > * + * {
+	margin-top: 1rem;
+}
+
+/* ============================================================
+ * Summary
+ * ============================================================ */
+
+.resume-summary-text {
+	margin: 0;
+	color: var(--resume-ink);
+}
+
+/* ============================================================
+ * Experience
+ * ============================================================ */
+
+.resume-experience-list {
+	display: flex;
+	flex-direction: column;
+	gap: 1.25rem;
+}
+
+.resume-company {
+	break-inside: avoid;
+}
+
+.resume-company-header {
+	display: flex;
+	align-items: baseline;
+	justify-content: space-between;
+	gap: 0.75rem;
+	margin-bottom: 0.5rem;
+	flex-wrap: wrap;
+}
+
+.resume-company-name {
+	font-size: 1.05rem;
+	font-weight: 700;
+}
+
+.resume-company-location {
+	font-size: 0.8rem;
+	color: var(--resume-ink-quiet);
+}
+
+.resume-company-positioning {
+	margin: 0.2rem 0 0.65rem;
+	font-size: 0.82rem;
+	font-style: italic;
+	color: var(--resume-ink-muted);
+}
+
+.resume-role-list {
+	display: flex;
+	flex-direction: column;
+	gap: 0.9rem;
+	margin-top: 0.25rem;
+}
+
+.resume-role {
+	break-inside: avoid;
+}
+
+.resume-role-header {
+	display: flex;
+	align-items: baseline;
+	justify-content: space-between;
+	gap: 0.75rem;
+	flex-wrap: wrap;
+}
+
+.resume-role-title {
+	font-size: 0.95rem;
+	font-weight: 600;
+	color: var(--resume-ink);
+}
+
+.resume-role-period {
+	font-size: 0.78rem;
+	font-weight: 500;
+	color: var(--resume-ink-muted);
+	font-variant-numeric: tabular-nums;
+}
+
+.resume-role-bullets {
+	list-style: none;
+	padding: 0;
+	margin: 0.5rem 0 0;
+	display: flex;
+	flex-direction: column;
+	gap: 0.55rem;
+}
+
+.resume-role-bullets li {
+	position: relative;
+	padding-left: 1.15rem;
+	line-height: 1.6;
+	max-width: 68ch;
+}
+
+.resume-role-bullets li::before {
+	content: "";
+	position: absolute;
+	left: 0.15rem;
+	top: 0.7em;
+	width: 5px;
+	height: 5px;
+	border-radius: 50%;
+	background: var(--resume-ink-muted);
+}
+
+/* ============================================================
+ * Skills
+ * ============================================================ */
+
+.resume-skills {
+	display: grid;
+	gap: 0.5rem;
+	margin: 0;
+}
+
+.resume-skill-group {
+	display: grid;
+	gap: 0.15rem;
+	grid-template-columns: minmax(0, 1fr);
+}
+
+@media (min-width: 640px) {
+	.resume-skill-group {
+		grid-template-columns: 150px minmax(0, 1fr);
+		gap: 0.75rem;
+		align-items: baseline;
+	}
+}
+
+.resume-skill-label {
+	font-size: 0.72rem;
+	font-weight: 600;
+	color: var(--resume-ink-strong);
+	text-transform: uppercase;
+	letter-spacing: 0.08em;
+	margin: 0;
+}
+
+.resume-skill-values {
+	margin: 0;
+	color: var(--resume-ink);
+}
+
+/* ============================================================
+ * Projects (optional)
+ * ============================================================ */
+
+.resume-project-list {
+	list-style: none;
+	padding: 0;
+	margin: 0;
+	display: flex;
+	flex-direction: column;
+	gap: 0.6rem;
+}
+
+.resume-project-name {
+	font-size: 0.95rem;
+	font-weight: 600;
+}
+
+.resume-project-description {
+	margin: 0.2rem 0 0;
+	color: var(--resume-ink-muted);
+	font-size: 0.9rem;
+}
+
+/* ============================================================
+ * Education
+ * ============================================================ */
+
+.resume-education-list {
+	list-style: none;
+	padding: 0;
+	margin: 0;
+	display: flex;
+	flex-direction: column;
+	gap: 0.6rem;
+}
+
+.resume-education-header {
+	display: flex;
+	align-items: baseline;
+	justify-content: space-between;
+	gap: 0.75rem;
+	flex-wrap: wrap;
+}
+
+.resume-education-institution {
+	font-size: 0.95rem;
+	font-weight: 600;
+}
+
+.resume-education-period {
+	font-size: 0.78rem;
+	color: var(--resume-ink-quiet);
+	font-variant-numeric: tabular-nums;
+}
+
+.resume-education-degree {
+	margin: 0.2rem 0 0;
+	color: var(--resume-ink-muted);
+	font-size: 0.9rem;
+}
+
+/* ============================================================
+ * Print
+ * ============================================================ */
+
+@media print {
+	@page {
+		size: Letter;
+		margin: 0.55in;
+	}
+
+	html,
+	body {
+		background: #fff;
+		color: #000;
+	}
+
+	.resume-shell {
+		background: #fff;
+		/* 100vh on screen; in print it fills the page and pushes a one-page letter onto a blank second. */
+		min-height: 0;
+		padding: 0;
+		font-size: 10.5pt;
+		line-height: 1.4;
+	}
+
+	.resume-document {
+		box-shadow: none;
+		border-radius: 0;
+		max-width: none;
+		padding: 0;
+		margin: 0;
+	}
+
+	.resume-document a {
+		color: #000;
+		text-decoration: none;
+	}
+
+	[data-screen-only] {
+		/* biome-ignore lint/complexity/noImportantStyles: Print output must override screen-only display styles. */
+		display: none !important;
+	}
+
+	.resume-section {
+		margin-top: 1.1rem;
+	}
+
+	/* Headings a recruiter can find at a glance, over a thick black rule. */
+	.resume-section-title {
+		font-size: 13pt;
+		margin-bottom: 0.65rem;
+		break-after: avoid;
+	}
+
+	/* Chromium won't fragment a flex container across printed pages — it keeps
+	 * the box whole and pushes it to the next page, stranding a half-empty
+	 * page behind it. Block layout lets breaks land between roles and bullets;
+	 * margins stand in for the `gap` these lists used on screen. */
+	.resume-experience-list,
+	.resume-role-list,
+	.resume-role-bullets,
+	.resume-project-list,
+	.resume-education-list {
+		display: block;
+	}
+
+	.resume-experience-list > * + * {
+		margin-top: 1rem;
+	}
+
+	.resume-role-list > * + * {
+		margin-top: 0.6rem;
+	}
+
+	.resume-project-list > * + * {
+		margin-top: 0.6rem;
+	}
+
+	.resume-project {
+		break-inside: avoid;
+	}
+
+	.resume-role-bullets {
+		margin-top: 0.3rem;
+	}
+
+	.resume-role-bullets > li + li {
+		margin-top: 0.2rem;
+	}
+
+	.resume-company-positioning {
+		margin: 0.05rem 0 0.4rem;
+	}
+
+	.resume-skills {
+		gap: 0.3rem;
+	}
+
+	.resume-skill-label {
+		font-size: 8.5pt;
+	}
+
+	.resume-education-list > li + li {
+		margin-top: 0.6rem;
+	}
+
+	.resume-company,
+	.resume-role {
+		break-inside: auto;
+	}
+
+	/* A heading never ends a page: it moves to the next one with its details. */
+	.resume-company-header,
+	.resume-company-positioning,
+	.resume-role-header {
+		break-after: avoid;
+	}
+
+	/* A role keeps its first two bullets with its header. */
+	.resume-role-bullets > li:nth-child(2) {
+		break-before: avoid;
+	}
+
+	/* Every section but Experience is short: kept whole, on the next page if it doesn't fit. */
+	.resume-section:not(:has(.resume-experience-list)) {
+		break-inside: avoid;
+	}
+
+	.resume-role-bullets li {
+		break-inside: avoid;
+	}
+
+	.resume-header {
+		padding-bottom: 1.1rem;
+	}
+
+	.resume-name {
+		font-size: 24pt;
+	}
+
+	.resume-title {
+		font-size: 13pt;
+	}
+
+	/* Sized so all five details fit on one line of a Letter page. */
+	.resume-contact {
+		font-size: 9pt;
+		margin-top: 0.45rem;
+	}
+
+	/* The company is the landmark; its roles sit under it. */
+	.resume-company-name {
+		font-size: 12pt;
+	}
+
+	.resume-role-title {
+		font-size: 10.5pt;
+	}
+
+	.resume-role-period,
+	.resume-company-location,
+	.resume-education-period {
+		font-size: 9pt;
+	}
+}
+
+/* ============================================================
+ * Draft watermark (landfallhq: unapproved versions only)
+ * ============================================================ */
+
+.resume-draft-mark {
+	position: fixed;
+	top: 50%;
+	left: 50%;
+	transform: translate(-50%, -50%) rotate(-30deg);
+	font-family: var(--resume-font-display);
+	font-size: 9rem;
+	font-weight: 700;
+	letter-spacing: 0.1em;
+	text-transform: uppercase;
+	color: rgba(0, 0, 0, 0.08);
+	pointer-events: none;
+	user-select: none;
+	z-index: 10;
+}

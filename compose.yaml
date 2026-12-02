@@ -1,0 +1,104 @@
+services:
+  app:
+    build:
+      context: .
+      args:
+        # Set by `pnpm dc` from git; empty when Compose is run some other way.
+        LANDFALL_COMMIT: ${LANDFALL_COMMIT:-}
+    image: landfallhq:dev
+    env_file: .env
+    environment:
+      # Inside the container the DB lives on the volume, whatever .env says for local dev.
+      DATABASE_PATH: /data/landfall.db
+      # From .env, or from the shell (scripts/key run … on a Mac). Refuses to start without it.
+      LANDFALL_SECRET_KEY: ${LANDFALL_SECRET_KEY:?is not set - put one in .env (see docs/install.md), or on a Mac run pnpm dc}
+      # Small heap cap makes V8 collect startup garbage instead of holding it (spec §4: idle < ~150 MB).
+      NODE_OPTIONS: --max-old-space-size=96
+      # The PDF service on the internal `pdf` network. When it isn't running (the Mac, until
+      # `pnpm pdf:up`), the name doesn't resolve and Preview PDF offers print + upload instead.
+      GOTENBERG_URL: http://gotenberg:3000
+      # The ntfy container (`notify` profile) and the nightly backup folder. When ntfy isn't running
+      # the name doesn't resolve and pushes report "unreachable".
+      NTFY_URL: http://ntfy:80
+      BACKUP_DIR: /backups
+    networks:
+      - default
+      - pdf
+    ports:
+      - "127.0.0.1:8090:8090"
+    volumes:
+      - landfallhq-data:/data
+      # Nightly and manual backups land here, on the host (default: next to the project folder).
+      - ${LANDFALL_BACKUP_DIR:-../landfallhq-backups}:/backups
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    # 384m, not 256m: parsing a large watched-board feed (up to 24 MB) needs ~165 MB more for a moment.
+    mem_limit: 384m
+    restart: unless-stopped
+
+  # Resume PDFs (spec M3 §8): headless Chromium in its own container, never in the app image.
+  # Only in the `pdf` profile: `pnpm pdf:up` on the Mac; COMPOSE_PROFILES=pdf in `.env` to keep it always on.
+  gotenberg:
+    profiles: [pdf]
+    # The Chromium-only variant (no LibreOffice). Pinned by digest like the Node image;
+    # Dependabot (docker-compose ecosystem) bumps it and keeps the -chromium suffix.
+    image: gotenberg/gotenberg:8.40.0-chromium@sha256:a03fb9f9a7db6e1ff9b798137f3d9f60601ded73fe626b10fa72c920360b0efd
+    command:
+      - gotenberg
+      # Only the Chromium HTML route is used: no webhooks, no URL downloads.
+      - --webhook-disable=true
+      - --api-disable-download-from=true
+    # No ports: only the app reaches it, over the internal network (no internet access either).
+    networks:
+      - pdf
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    mem_limit: 512m
+    restart: unless-stopped
+
+  # Phone reminders (M4b): a self-hosted ntfy server, only in the `notify` profile.
+  # Stays on the default network because ntfy must reach ntfy.sh to wake iOS (poll request only).
+  ntfy:
+    profiles: [notify]
+    image: binwiederhier/ntfy:v2.38.3@sha256:874299b207a9815e7a0cf551b3a094241db7604fa2d274bbd86f569154b6ea51
+    command: serve
+    environment:
+      NTFY_BASE_URL: ${NTFY_BASE_URL:-}
+      NTFY_UPSTREAM_BASE_URL: https://ntfy.sh
+      NTFY_AUTH_FILE: /var/lib/ntfy/user.db
+      NTFY_AUTH_DEFAULT_ACCESS: deny-all
+      NTFY_CACHE_FILE: /var/lib/ntfy/cache.db
+      NTFY_BEHIND_PROXY: "true"
+    volumes:
+      - ntfy-data:/var/lib/ntfy
+    ports:
+      - "127.0.0.1:2586:80"
+    networks:
+      - default
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    mem_limit: 64m
+    restart: unless-stopped
+
+networks:
+  pdf:
+    internal: true
+
+volumes:
+  landfallhq-data:
+  ntfy-data:

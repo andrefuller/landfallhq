@@ -1,0 +1,303 @@
+import { render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { MemoryRouter, useLocation } from 'react-router';
+import { describe, expect, it, vi } from 'vitest';
+import type { ContactDetail } from '../../../shared/api';
+import { json, mockRoutes } from '../../test-api';
+import { NORTHWIND_REVIEW } from '../threads/northwind-review';
+import { ContactPanel } from './ContactPanel';
+
+const detail = (extra: Partial<ContactDetail> = {}): ContactDetail => ({
+	id: 1,
+	name: 'Sam Lee',
+	title: 'Recruiter',
+	company: 'Acme',
+	email: null,
+	phone: null,
+	linkedinUrl: null,
+	bookingUrl: null,
+	notes: null,
+	companyId: 1,
+	logoUrl: null,
+	createdAt: 0,
+	jobs: [],
+	interactions: [],
+	tasks: [],
+	...extra,
+});
+
+function setup(contact: ContactDetail) {
+	const calls = mockRoutes({
+		'GET /api/contacts/1': () => contact,
+		'PATCH /api/contacts/1': () => ({}),
+	});
+	render(
+		<MemoryRouter>
+			<ContactPanel
+				contactId={1}
+				timeZone="America/New_York"
+				onClose={() => {}}
+				onChanged={() => {}}
+			/>
+		</MemoryRouter>,
+	);
+	return calls;
+}
+
+describe('ContactPanel', () => {
+	it('shows the company logo when there is one', async () => {
+		setup(detail({ logoUrl: '/api/companies/1/logo?v=1' }));
+		await screen.findByLabelText('Name');
+		expect(document.querySelector('img[src="/api/companies/1/logo?v=1"]')).not.toBeNull();
+	});
+
+	it('shows initials when the contact has no logo', async () => {
+		setup(detail());
+		await screen.findByLabelText('Name');
+		expect(document.querySelector('img')).toBeNull();
+		expect(screen.getByText('SL')).toBeInTheDocument();
+	});
+
+	it('gives the booking link a 44px touch target below md', async () => {
+		setup(detail());
+		const field = await screen.findByLabelText('Booking link');
+		expect(field).toHaveClass('h-11', 'md:h-9');
+	});
+
+	it('saves the booking link via PATCH', async () => {
+		const calls = setup(detail());
+		await userEvent.type(
+			await screen.findByLabelText('Booking link'),
+			'https://cal.example.com/sam',
+		);
+		await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+		expect(await screen.findByText('Saved')).toBeInTheDocument();
+		expect(calls).toEqual([
+			{
+				method: 'PATCH',
+				url: '/api/contacts/1',
+				body: { bookingUrl: 'https://cal.example.com/sam' },
+			},
+		]);
+	});
+});
+
+describe('ContactPanel: paste a thread', () => {
+	it('opens the thread flow, and its read carries the contact', async () => {
+		const calls = mockRoutes({
+			'GET /api/contacts/1': () => detail(),
+			'POST /api/paste/thread': () => NORTHWIND_REVIEW,
+		});
+		render(
+			<MemoryRouter>
+				<ContactPanel
+					contactId={1}
+					timeZone="America/New_York"
+					onClose={() => {}}
+					onChanged={() => {}}
+				/>
+			</MemoryRouter>,
+		);
+		await userEvent.click(await screen.findByRole('button', { name: 'Paste a thread' }));
+		const dialog = await screen.findByRole('dialog', { name: 'Paste a thread' });
+		await userEvent.type(within(dialog).getByLabelText('Thread text'), 'Hi Sam, thanks!');
+		await userEvent.click(within(dialog).getByRole('button', { name: 'Read' }));
+		await screen.findByDisplayValue('Jordan Lee');
+		expect(calls[0]).toMatchObject({
+			url: '/api/paste/thread',
+			body: { text: 'Hi Sam, thanks!', contactId: 1 },
+		});
+	});
+
+	it('Merge into… moves this one into the contact they pick, then opens that one', async () => {
+		const onOpen = vi.fn();
+		const onChanged = vi.fn();
+		const contact = detail({
+			name: 'Theo Marchetti',
+			jobs: [{ id: 3, title: 'EM', company: 'Kestrel Ads', role: 'interviewer' }],
+			tasks: [{ id: 1 } as ContactDetail['tasks'][number]],
+		});
+		const calls = mockRoutes({
+			'GET /api/contacts/1': () => contact,
+			'GET /api/contacts': () => ({
+				contacts: [
+					{ id: 1, name: 'Theo Marchetti', title: null, company: 'Kestrel Ads' },
+					{ id: 5, name: 'Ann Other', title: null, company: null },
+					{
+						id: 2,
+						name: 'Theo Marchetti',
+						title: 'Engineering Manager II',
+						company: 'Kestrel Ads',
+					},
+				],
+			}),
+			'POST /api/contacts/1/merge': () => ({ id: 2 }),
+		});
+		render(
+			<MemoryRouter>
+				<ContactPanel
+					contactId={1}
+					timeZone="America/New_York"
+					onClose={() => {}}
+					onChanged={onChanged}
+					onOpen={onOpen}
+				/>
+			</MemoryRouter>,
+		);
+		await userEvent.click(await screen.findByRole('button', { name: /Merge into/ }));
+		const dialog = await screen.findByRole('dialog', {
+			name: 'Merge Theo Marchetti into another contact',
+		});
+		expect(within(dialog).getByText(/1 job and 1 task move to it/)).toBeInTheDocument();
+		const keep = within(dialog).getByLabelText('Keep');
+		// The other Theo Marchetti comes first, marked; this one isn't offered.
+		await vi.waitFor(() =>
+			expect([...keep.querySelectorAll('option')].map((o) => o.textContent)).toEqual([
+				'Choose a contact…',
+				'Theo Marchetti, Engineering Manager II · Kestrel Ads (same name)',
+				'Ann Other',
+			]),
+		);
+		expect(within(dialog).getByRole('button', { name: 'Merge' })).toBeDisabled();
+		await userEvent.selectOptions(keep, '2');
+		await userEvent.click(within(dialog).getByRole('button', { name: 'Merge' }));
+		expect(calls).toContainEqual({
+			method: 'POST',
+			url: '/api/contacts/1/merge',
+			body: { into: 2 },
+		});
+		expect(onChanged).toHaveBeenCalled();
+		expect(onOpen).toHaveBeenCalledWith(2);
+		// Opening it again starts clean, not stuck on "Merging…".
+		await userEvent.click(screen.getByRole('button', { name: /Merge into/ }));
+		const again = await screen.findByRole('dialog');
+		expect(within(again).getByRole('button', { name: 'Merge' })).toBeDisabled();
+		expect(within(again).getByRole('button', { name: 'Cancel' })).toBeEnabled();
+		expect(within(again).getByLabelText('Keep')).toHaveValue('');
+	});
+
+	it('Delete contact asks first, says what loses its link, then closes', async () => {
+		const onClose = vi.fn();
+		const calls = mockRoutes({
+			'GET /api/contacts/1': () =>
+				detail({ jobs: [{ id: 3, title: 'EM', company: 'Acme', role: 'recruiter' }] }),
+			'DELETE /api/contacts/1': () => json(204, null),
+		});
+		render(
+			<MemoryRouter>
+				<ContactPanel
+					contactId={1}
+					timeZone="America/New_York"
+					onClose={onClose}
+					onChanged={() => {}}
+				/>
+			</MemoryRouter>,
+		);
+		await userEvent.click(await screen.findByRole('button', { name: 'Delete contact' }));
+		const dialog = await screen.findByRole('dialog', { name: 'Delete Sam Lee?' });
+		expect(within(dialog).getByText(/They come off 1 job\./)).toBeInTheDocument();
+		expect(calls.filter((c) => c.method === 'DELETE')).toEqual([]);
+		await userEvent.click(within(dialog).getByRole('button', { name: 'Delete contact' }));
+		expect(calls).toContainEqual({ method: 'DELETE', url: '/api/contacts/1', body: undefined });
+		expect(onClose).toHaveBeenCalled();
+	});
+});
+
+function Search() {
+	return <output data-testid="search">{useLocation().search}</output>;
+}
+
+describe('ContactPanel: real-user fixes', () => {
+	function mountAt(path: string, get: () => unknown) {
+		const calls = mockRoutes({ 'GET /api/contacts/1': get, 'PATCH /api/contacts/1': () => ({}) });
+		render(
+			<MemoryRouter initialEntries={[path]}>
+				<ContactPanel
+					contactId={1}
+					timeZone="America/New_York"
+					onClose={() => {}}
+					onChanged={() => {}}
+				/>
+				<Search />
+			</MemoryRouter>,
+		);
+		return calls;
+	}
+
+	it('shows Loading… first, and a failed load offers Try again', async () => {
+		let fail = true;
+		mountAt('/', () => (fail ? json(500, { error: 'x' }) : detail()));
+		expect(screen.getByText('Loading…')).toBeInTheDocument();
+		const retry = await screen.findByRole('button', { name: 'Try again' });
+		expect(screen.getByRole('alert')).toHaveTextContent("Couldn't load this contact.");
+		fail = false;
+		await userEvent.click(retry);
+		expect(await screen.findByLabelText('Name')).toBeInTheDocument();
+		expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
+	});
+
+	it('typed notes and Overview edits survive a tab switch', async () => {
+		mountAt('/', () => detail());
+		await userEvent.type(await screen.findByLabelText('Phone'), '555');
+		await userEvent.click(screen.getByRole('tab', { name: 'Notes' }));
+		await userEvent.type(screen.getByRole('textbox', { name: 'Notes' }), 'Prefers mornings');
+		await userEvent.click(screen.getByRole('tab', { name: 'Overview' }));
+		expect(screen.getByLabelText('Phone')).toHaveValue('555');
+		await userEvent.click(screen.getByRole('tab', { name: 'Notes' }));
+		expect(screen.getByRole('textbox', { name: 'Notes' })).toHaveValue('Prefers mornings');
+	});
+
+	it('keeps the open tab in ?tab=', async () => {
+		mountAt('/?contact=1&tab=notes', () => detail());
+		expect(await screen.findByRole('tab', { name: 'Notes' })).toHaveAttribute(
+			'aria-selected',
+			'true',
+		);
+		await userEvent.click(screen.getByRole('tab', { name: 'Tasks' }));
+		expect(screen.getByTestId('search')).toHaveTextContent(/^\?contact=1&tab=tasks$/);
+		await userEvent.click(screen.getByRole('tab', { name: 'Overview' }));
+		expect(screen.getByTestId('search')).toHaveTextContent(/^\?contact=1$/);
+	});
+
+	it('Email is an email field and suggests a fix for a likely typo', async () => {
+		const calls = mountAt('/', () => detail());
+		const email = await screen.findByLabelText('Email');
+		expect(email).toHaveAttribute('type', 'email');
+		await userEvent.type(email, 'sam@gmial.con');
+		await userEvent.click(screen.getByRole('button', { name: 'Did you mean sam@gmail.com?' }));
+		expect(email).toHaveValue('sam@gmail.com');
+		await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+		await waitFor(() =>
+			expect(calls).toContainEqual({
+				method: 'PATCH',
+				url: '/api/contacts/1',
+				body: { email: 'sam@gmail.com' },
+			}),
+		);
+	});
+
+	it('a long link in Activity wraps instead of widening the list', async () => {
+		mountAt('/', () =>
+			detail({
+				interactions: [
+					{
+						id: 1,
+						contactId: 1,
+						jobId: null,
+						kind: 'note',
+						channel: null,
+						direction: null,
+						date: '2026-11-01',
+						summary: `See https://example.com/${'a'.repeat(200)}`,
+						nextSteps: null,
+						createdAt: 1,
+					},
+				],
+			}),
+		);
+		await userEvent.click(await screen.findByRole('tab', { name: 'Activity' }));
+		const text = await screen.findByText(/^See https/);
+		expect(text).toHaveClass('[overflow-wrap:anywhere]');
+		expect(text.closest('li')).toHaveClass('min-w-0');
+	});
+});

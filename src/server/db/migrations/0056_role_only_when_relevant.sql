@@ -1,0 +1,1 @@
+ALTER TABLE `profile_fact` ADD `only_when_relevant` integer DEFAULT false NOT NULL;

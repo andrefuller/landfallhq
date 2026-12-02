@@ -1,0 +1,1 @@
+ALTER TABLE `interview` ADD `calendar_fail_count` integer DEFAULT 0 NOT NULL;

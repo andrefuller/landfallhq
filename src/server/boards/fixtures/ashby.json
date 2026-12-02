@@ -1,0 +1,44 @@
+{
+	"jobs": [
+		{
+			"id": "b1",
+			"title": "Product Engineer",
+			"location": "United States",
+			"isRemote": true,
+			"workplaceType": "Remote",
+			"publishedAt": "2026-10-05T10:00:00.000+00:00",
+			"jobUrl": "https://jobs.ashbyhq.com/acme/b1",
+			"descriptionPlain": "Ship product.",
+			"isListed": true,
+			"compensation": { "compensationTierSummary": "$180K – $220K • Offers Equity" }
+		},
+		{
+			"id": "b2",
+			"title": "Sales Lead",
+			"location": "Sydney",
+			"isRemote": false,
+			"workplaceType": "OnSite",
+			"publishedAt": "2026-10-06T10:00:00.000+00:00",
+			"jobUrl": "https://jobs.ashbyhq.com/acme/b2",
+			"descriptionPlain": "Lead sales.",
+			"isListed": true
+		},
+		{
+			"id": "b3",
+			"title": "Ops Manager",
+			"publishedAt": "2026-10-07T10:00:00.000+00:00",
+			"jobUrl": "https://jobs.ashbyhq.com/acme/b3",
+			"descriptionPlain": "Run ops.",
+			"isListed": true
+		},
+		{
+			"id": "b4",
+			"title": "Hidden Role",
+			"location": "Remote",
+			"publishedAt": "2026-10-07T10:00:00.000+00:00",
+			"jobUrl": "https://jobs.ashbyhq.com/acme/b4",
+			"descriptionPlain": "Unlisted.",
+			"isListed": false
+		}
+	]
+}

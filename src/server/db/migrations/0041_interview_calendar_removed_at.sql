@@ -1,0 +1,1 @@
+ALTER TABLE `interview` ADD `calendar_removed_at` integer;

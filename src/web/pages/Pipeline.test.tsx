@@ -1,0 +1,1062 @@
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { MemoryRouter, useLocation, useNavigate } from 'react-router';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { JobListItem, StatusRow } from '../../shared/api';
+import { Announcer } from '../features/moments/announce';
+import { OFFER_MS } from '../features/moments/FlagRaised';
+import { LANDFALL_MS } from '../features/moments/Landfall';
+import { wrapUpItem } from '../features/wrapup/fixtures';
+import { Pipeline } from './Pipeline';
+
+const json = (status: number, body: unknown) =>
+	new Response(JSON.stringify(body), {
+		status,
+		headers: { 'content-type': 'application/json' },
+	});
+
+const st = (id: number, label: string, role: string | null, extra: Partial<StatusRow> = {}) => ({
+	id,
+	label,
+	role,
+	position: id,
+	isEnd: false,
+	hidden: false,
+	...extra,
+});
+const saved = st(1, 'Saved', 'saved');
+const applied = st(2, 'Applied', 'applied');
+const screen_ = st(3, 'Recruiter Screen', 'screen');
+const secret = st(4, 'Secret Stage', null, { hidden: true });
+const rejected = st(5, 'Rejected', 'rejected', { isEnd: true });
+const statuses: StatusRow[] = [saved, applied, screen_, secret, rejected];
+
+function job(id: number, title: string, status: StatusRow, extra: Partial<JobListItem> = {}) {
+	return {
+		id,
+		companyId: id,
+		title,
+		location: 'NYC',
+		workMode: 'hybrid',
+		salaryMin: null,
+		salaryMax: null,
+		description: null,
+		applyMethod: 'web',
+		applyTarget: 'https://acme.test/apply',
+		source: null,
+		sourceUrl: null,
+		mustHaves: [],
+		niceToHaves: [],
+		fitScore: null,
+		fitBreakdown: null,
+		fitScoredAt: null,
+		statusId: status.id,
+		createdAt: 0,
+		updatedAt: 0,
+		lastActivityAt: 0,
+		status,
+		company: { id, name: `Co${id}`, logoUrl: null },
+		nextStep: null,
+		people: [],
+		lastContact: '2026-11-01',
+		daysQuiet: 1,
+		...extra,
+	} as JobListItem;
+}
+
+type Calls = { method: string; url: string; body: unknown }[];
+
+// The server allows a plain move to Applied only when a DOL row already records the application.
+const useFlow = () => json(409, { error: 'use_applied_flow' });
+
+function mockApi(
+	jobs: JobListItem[],
+	onApplied: () => Response = () => json(200, { ok: true }),
+	onMoveToApplied: () => Response = useFlow,
+	later: JobListItem[] = [],
+) {
+	const calls: Calls = [];
+	let lists = 0;
+	vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+		const url = String(input);
+		const method = init?.method ?? 'GET';
+		if (method !== 'GET') calls.push({ method, url, body: JSON.parse(String(init?.body)) });
+		if (url === '/api/jobs' && method === 'GET')
+			return json(200, { jobs: lists++ > 0 ? [...jobs, ...later] : jobs });
+		if (url === '/api/statuses') return json(200, { statuses });
+		if (url === '/api/settings') return json(200, { dol: { timeZone: 'America/New_York' } });
+		if (url.endsWith('/applied')) return onApplied();
+		if (url.endsWith('/status') && JSON.parse(String(init?.body)).statusId === applied.id)
+			return onMoveToApplied();
+		const detail = /^\/api\/jobs\/(\d+)$/.exec(url);
+		if (detail && method === 'GET') {
+			const found = [...jobs, ...later].find((j) => j.id === Number(detail[1]));
+			return json(200, { ...found, history: [], contacts: [], interactions: [], tasks: [] });
+		}
+		if (/^\/api\/companies\/\d+$/.test(url) && method === 'GET')
+			return json(200, {
+				id: 1,
+				name: 'Co',
+				website: null,
+				websiteSource: null,
+				size: null,
+				industry: null,
+				description: null,
+				editedFields: [],
+				logoUrl: null,
+				fetchedAt: null,
+				fetchError: null,
+			});
+		if (url.endsWith('/interviews')) return json(200, { interviews: [] });
+		return json(200, {});
+	});
+	return calls;
+}
+
+function Search() {
+	return <output data-testid="search">{useLocation().search}</output>;
+}
+
+function mount(path: string | { pathname: string; search: string; state?: unknown } = '/pipeline') {
+	render(
+		<MemoryRouter initialEntries={[path]}>
+			<Pipeline />
+			<Search />
+		</MemoryRouter>,
+	);
+}
+
+async function chooseStatus(
+	jobTitle: string,
+	label: string,
+	user: Pick<typeof userEvent, 'click'> = userEvent,
+) {
+	await user.click(await screen.findByRole('button', { name: `Change status for ${jobTitle}` }));
+	await user.click(await screen.findByRole('menuitem', { name: label }));
+}
+
+/** Fake timers that still let userEvent and findBy run: the moments are timed, not waited for. */
+function fakeTime() {
+	vi.useFakeTimers({ shouldAdvanceTime: true });
+	return userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+}
+const wait = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
+const closedSwitch = () => screen.getByRole('switch', { name: /^Show closed/ });
+
+/** The browser's Back, and where the router is. */
+function History() {
+	const navigate = useNavigate();
+	const l = useLocation();
+	return (
+		<>
+			<button type="button" onClick={() => navigate(-1)}>
+				Browser back
+			</button>
+			<output data-testid="at">{l.pathname + l.search}</output>
+		</>
+	);
+}
+
+describe('Pipeline links', () => {
+	it('Update this job opens the job with the pasted text already reading', async () => {
+		const calls = mockApi([job(1, 'Linked Job', applied)]);
+		mount({
+			pathname: '/pipeline',
+			search: '?job=1&update=1',
+			state: { update: { text: 'Hi Alex, a new salary range' } },
+		});
+		await waitFor(() =>
+			expect(calls).toContainEqual({
+				method: 'POST',
+				url: '/api/jobs/1/update/read',
+				body: { text: 'Hi Alex, a new salary range' },
+			}),
+		);
+		await waitFor(() => expect(screen.getByTestId('search')).toHaveTextContent(/^\?job=1$/));
+	});
+
+	it('?update=1 without the hand-off state opens nothing', async () => {
+		const calls = mockApi([job(1, 'Linked Job', applied)]);
+		mount('/pipeline?job=1&update=1');
+		await waitFor(() => expect(screen.getByTestId('search')).toHaveTextContent(/^\?job=1$/));
+		expect(calls.filter((c) => c.url.endsWith('/update/read'))).toEqual([]);
+		expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+	});
+
+	it('?tailor=1 opens the job with its tailoring sheet and stays while it is open', async () => {
+		mockApi([job(7, 'Linked Job', applied)]);
+		mount('/pipeline?job=7&tailor=1');
+		expect(
+			await screen.findByRole('dialog', { name: 'Tailor · Co7, Linked Job' }),
+		).toBeInTheDocument();
+		expect(screen.getByTestId('search')).toHaveTextContent('?job=7&tailor=1');
+		await userEvent.keyboard('{Escape}');
+		await waitFor(() => expect(screen.getByTestId('search')).toHaveTextContent(/^\?job=7$/));
+	});
+
+	it('closing the job drops its tab and tailoring from the URL', async () => {
+		mockApi([job(7, 'Linked Job', applied)]);
+		mount('/pipeline?job=7&tab=activity');
+		const panel = await screen.findByRole('article', { name: 'Linked Job' });
+		expect(await within(panel).findByRole('tab', { name: 'Activity' })).toHaveAttribute(
+			'aria-selected',
+			'true',
+		);
+		await userEvent.click(within(panel).getByRole('button', { name: '← Pipeline' }));
+		await waitFor(() => expect(screen.getByTestId('search')).toBeEmptyDOMElement());
+	});
+
+	it('?job= opens that job, refetching when the list lacks it', async () => {
+		mockApi([job(1, 'Other Job', applied)], undefined, undefined, [job(7, 'Linked Job', applied)]);
+		mount('/pipeline?job=7');
+		const panel = await screen.findByRole('article', { name: 'Linked Job' });
+		expect(within(panel).getByLabelText('Title')).toHaveValue('Linked Job');
+		// Its status control waits for the refetched list.
+		expect(
+			await screen.findByRole('button', { name: 'Change status for Linked Job' }),
+		).toBeInTheDocument();
+	});
+
+	describe('the browser Back button', () => {
+		const mountAt = (entries: string[]) =>
+			render(
+				<MemoryRouter initialEntries={entries} initialIndex={entries.length - 1}>
+					<Pipeline />
+					<History />
+				</MemoryRouter>,
+			);
+		const at = () => screen.getByTestId('at').textContent;
+
+		it('from a job opened on the list, Back returns to the list', async () => {
+			mockApi([job(1, 'Staff Engineer', applied)]);
+			mountAt(['/', '/pipeline']);
+			await userEvent.click(await screen.findByRole('button', { name: /^Staff Engineer/ }));
+			await screen.findByRole('article', { name: 'Staff Engineer' });
+			expect(at()).toBe('/pipeline?job=1');
+			await userEvent.click(screen.getByRole('button', { name: 'Browser back' }));
+			await waitFor(() => expect(at()).toBe('/pipeline'));
+			expect(screen.queryByRole('article')).toBeNull();
+			expect(screen.getByRole('heading', { name: 'Pipeline' })).toBeInTheDocument();
+		});
+
+		it('← Pipeline steps back to the list, so Back then leaves Pipeline', async () => {
+			mockApi([job(1, 'Staff Engineer', applied)]);
+			mountAt(['/', '/pipeline']);
+			await userEvent.click(await screen.findByRole('button', { name: /^Staff Engineer/ }));
+			const page = await screen.findByRole('article', { name: 'Staff Engineer' });
+			await userEvent.click(within(page).getByRole('button', { name: '← Pipeline' }));
+			await waitFor(() => expect(at()).toBe('/pipeline'));
+			await userEvent.click(screen.getByRole('button', { name: 'Browser back' }));
+			await waitFor(() => expect(at()).toBe('/'));
+		});
+
+		it('after switching tabs on the job, ← Pipeline still steps back to the list', async () => {
+			mockApi([job(1, 'Staff Engineer', applied)]);
+			mountAt(['/', '/pipeline']);
+			await userEvent.click(await screen.findByRole('button', { name: /^Staff Engineer/ }));
+			const page = await screen.findByRole('article', { name: 'Staff Engineer' });
+			await userEvent.click(within(page).getByRole('tab', { name: 'People' }));
+			await waitFor(() => expect(at()).toBe('/pipeline?job=1&tab=people'));
+			await userEvent.click(within(page).getByRole('button', { name: '← Pipeline' }));
+			await waitFor(() => expect(at()).toBe('/pipeline'));
+			await userEvent.click(screen.getByRole('button', { name: 'Browser back' }));
+			await waitFor(() => expect(at()).toBe('/'));
+		});
+
+		it('a job opened from a link elsewhere: ← Pipeline shows the list, and Back returns there', async () => {
+			mockApi([job(1, 'Staff Engineer', applied)]);
+			mountAt(['/', '/pipeline?job=1']);
+			const page = await screen.findByRole('article', { name: 'Staff Engineer' });
+			await userEvent.click(within(page).getByRole('button', { name: '← Pipeline' }));
+			await waitFor(() => expect(at()).toBe('/pipeline'));
+			await userEvent.click(screen.getByRole('button', { name: 'Browser back' }));
+			await waitFor(() => expect(at()).toBe('/'));
+		});
+
+		it('back on the list, it is scrolled where it was', async () => {
+			mockApi([job(1, 'Staff Engineer', applied)]);
+			const scrollTo = vi.fn();
+			vi.stubGlobal('scrollTo', scrollTo);
+			Object.defineProperty(window, 'scrollY', { value: 640, configurable: true });
+			mountAt(['/', '/pipeline']);
+			await userEvent.click(await screen.findByRole('button', { name: /^Staff Engineer/ }));
+			await screen.findByRole('article', { name: 'Staff Engineer' });
+			await userEvent.click(screen.getByRole('button', { name: 'Browser back' }));
+			await waitFor(() => expect(scrollTo).toHaveBeenLastCalledWith(0, 640));
+			vi.unstubAllGlobals();
+			Object.defineProperty(window, 'scrollY', { value: 0, configurable: true });
+		});
+	});
+
+	it('?add=1 opens the manual form', async () => {
+		mockApi([job(1, 'Other Job', applied)]);
+		mount('/pipeline?add=1');
+		expect(await screen.findByRole('heading', { name: 'Add job' })).toBeInTheDocument();
+		expect(screen.getByRole('button', { name: 'Save job' })).toBeInTheDocument();
+		expect(screen.getByTestId('search')).toHaveTextContent('');
+		expect(screen.getByTestId('search').textContent).toBe('');
+	});
+});
+
+describe('Pipeline', () => {
+	it('shows a company logo image when there is one, initials otherwise', async () => {
+		mockApi([
+			job(1, 'With Logo', applied, {
+				company: { id: 1, name: 'Northwind Ads', logoUrl: '/api/companies/1/logo?v=1' },
+			}),
+			job(2, 'No Logo', applied, { company: { id: 2, name: 'Acme', logoUrl: null } }),
+		]);
+		mount();
+		await screen.findByText('With Logo');
+		const logo = document.querySelector('img[src="/api/companies/1/logo?v=1"]');
+		expect(logo).toHaveAttribute('alt', '');
+		expect(screen.getByText('A')).toBeInTheDocument();
+		expect(document.querySelectorAll('img')).toHaveLength(1);
+	});
+
+	it('groups jobs by status in position order and hides hidden statuses', async () => {
+		mockApi([
+			job(1, 'Screen Job', screen_),
+			job(2, 'Applied Job', applied),
+			job(3, 'Hidden Job', secret),
+		]);
+		mount();
+		await screen.findByText('Applied Job');
+		const heads = screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent);
+		expect(heads).toEqual([
+			expect.stringContaining('Saved'),
+			expect.stringContaining('Applied'),
+			expect.stringContaining('Recruiter Screen'),
+		]);
+		expect(screen.queryByText('Hidden Job')).toBeNull();
+		expect(screen.queryByText(/Secret Stage/)).toBeNull();
+	});
+
+	it('starts saved and end-state groups collapsed', async () => {
+		mockApi([
+			job(1, 'Saved Job', saved),
+			job(2, 'Rejected Job', rejected),
+			job(3, 'Applied Job', applied),
+		]);
+		mount();
+		await screen.findByText('Applied Job');
+		expect(screen.queryByText('Saved Job')).toBeNull();
+		expect(screen.queryByText('Rejected Job')).toBeNull();
+		await userEvent.click(screen.getByRole('button', { name: /Saved/ }));
+		expect(screen.getByText('Saved Job')).toBeInTheDocument();
+	});
+
+	it('Expand all and Collapse all open and close every group', async () => {
+		mockApi([
+			job(1, 'Saved Job', saved),
+			job(2, 'Rejected Job', rejected),
+			job(3, 'Applied Job', applied),
+		]);
+		mount();
+		await screen.findByText('Applied Job');
+		await userEvent.click(closedSwitch());
+		const expand = screen.getByRole('button', { name: 'Expand all' });
+		const collapse = screen.getByRole('button', { name: 'Collapse all' });
+		await userEvent.click(expand);
+		for (const t of ['Saved Job', 'Rejected Job', 'Applied Job'])
+			expect(screen.getByText(t)).toBeInTheDocument();
+		expect(expand).toBeDisabled();
+		await userEvent.click(collapse);
+		for (const t of ['Saved Job', 'Rejected Job', 'Applied Job'])
+			expect(screen.queryByText(t)).toBeNull();
+		expect(collapse).toBeDisabled();
+		expect(expand).toBeEnabled();
+		// One group can still be opened on its own afterwards.
+		await userEvent.click(screen.getByRole('button', { name: /^Applied/ }));
+		expect(screen.getByText('Applied Job')).toBeInTheDocument();
+		expect(screen.queryByText('Saved Job')).toBeNull();
+	});
+
+	it('choosing Applied opens the applied dialog and posts date/method', async () => {
+		const calls = mockApi([job(1, 'Saved Job', saved)]);
+		mount();
+		await userEvent.click(await screen.findByRole('button', { name: /Saved/ }));
+		await chooseStatus('Saved Job', 'Applied');
+		const dialog = await screen.findByRole('dialog');
+		const tried = { method: 'POST', url: '/api/jobs/1/status', body: { statusId: 2 } };
+		expect(calls).toEqual([tried]);
+		expect(within(dialog).getByLabelText('Method')).toHaveValue('Web site');
+		expect(within(dialog).getByLabelText('Contact info')).toHaveValue('https://acme.test/apply');
+		const date = within(dialog).getByLabelText('Date applied') as HTMLInputElement;
+		expect(date.max).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+		expect(date.value).toBe(date.max);
+		await userEvent.selectOptions(within(dialog).getByLabelText('Method'), 'Email');
+		await userEvent.click(within(dialog).getByRole('button', { name: 'I applied' }));
+		expect(await screen.findByText('Logged for DOL')).toBeInTheDocument();
+		expect(screen.getByRole('link', { name: /DOL/ })).toHaveAttribute('href', '/dol');
+		expect(calls).toEqual([
+			tried,
+			{
+				method: 'POST',
+				url: '/api/jobs/1/applied',
+				body: { date: date.value, method: 'Email', contactInfo: 'https://acme.test/apply' },
+			},
+		]);
+	});
+
+	it('409 already_applied shows "Already marked as applied"', async () => {
+		mockApi([job(1, 'Saved Job', saved)], () => json(409, { error: 'already_applied' }));
+		mount();
+		await userEvent.click(await screen.findByRole('button', { name: /Saved/ }));
+		await chooseStatus('Saved Job', 'Applied');
+		await userEvent.click(await screen.findByRole('button', { name: 'I applied' }));
+		expect(await screen.findByText('Already marked as applied')).toBeInTheDocument();
+	});
+
+	it('back to Applied, while DOL still records the application, moves without the dialog', async () => {
+		const calls = mockApi([job(1, 'Screen Job', screen_)], undefined, () => json(200, {}));
+		mount();
+		await chooseStatus('Screen Job', 'Applied');
+		await vi.waitFor(() =>
+			expect(calls).toEqual([{ method: 'POST', url: '/api/jobs/1/status', body: { statusId: 2 } }]),
+		);
+		expect(screen.queryByRole('dialog')).toBeNull();
+	});
+
+	it('rejected asks for confirmation', async () => {
+		const calls = mockApi([job(1, 'Applied Job', applied)]);
+		mount();
+		await chooseStatus('Applied Job', 'Rejected');
+		expect(await screen.findByText('Mark as rejected?')).toBeInTheDocument();
+		expect(calls).toEqual([]);
+		await userEvent.click(screen.getByRole('button', { name: 'Mark rejected' }));
+		await vi.waitFor(() =>
+			expect(calls).toEqual([{ method: 'POST', url: '/api/jobs/1/status', body: { statusId: 5 } }]),
+		);
+	});
+
+	it('other statuses post immediately', async () => {
+		const calls = mockApi([job(1, 'Applied Job', applied)]);
+		mount();
+		await chooseStatus('Applied Job', 'Recruiter Screen');
+		await vi.waitFor(() =>
+			expect(calls).toEqual([{ method: 'POST', url: '/api/jobs/1/status', body: { statusId: 3 } }]),
+		);
+	});
+
+	it('quiet > 7 days shows amber badge', async () => {
+		mockApi([
+			job(1, 'Quiet Applied', applied, { daysQuiet: 12, lastContact: '2025-10-29' }),
+			job(2, 'Fresh Applied', applied, { daysQuiet: 3 }),
+		]);
+		mount();
+		expect(await screen.findByText('12d quiet')).toHaveAttribute('data-tone', 'warn');
+		expect(screen.getByText('12d quiet')).toHaveAttribute('title', 'Last contact Oct 29, 2025');
+		expect(screen.getByText('3d quiet')).not.toHaveAttribute('data-tone', 'warn');
+	});
+
+	it('clicking a row opens the job panel', async () => {
+		mockApi([job(1, 'Applied Job', applied)]);
+		mount();
+		await userEvent.click(await screen.findByRole('button', { name: /^Applied Job/ }));
+		// The job replaces the list, as a page of its own.
+		const panel = await screen.findByRole('article', { name: 'Applied Job' });
+		expect(screen.queryByRole('switch', { name: /^Show closed/ })).toBeNull();
+		expect(within(panel).getByRole('tab', { name: 'Overview' })).toBeInTheDocument();
+	});
+});
+
+const co = (id: number, name: string) => ({ id, name, logoUrl: null });
+
+async function pick(typed: string, option: RegExp) {
+	await userEvent.type(screen.getByRole('combobox', { name: 'Search jobs' }), typed);
+	await userEvent.click(await screen.findByRole('option', { name: option }));
+}
+
+describe('Pipeline filters', () => {
+	it('hides an end-status job and keeps a Saved one; Show closed shows it', async () => {
+		mockApi([
+			job(1, 'Saved Job', saved),
+			job(2, 'Rejected Job', rejected),
+			job(3, 'Applied Job', applied),
+		]);
+		mount();
+		await screen.findByText('Applied Job');
+		await userEvent.click(screen.getByRole('button', { name: /Saved/ }));
+		expect(screen.getByText('Saved Job')).toBeInTheDocument();
+		expect(screen.queryByText('Rejected Job')).toBeNull();
+		await userEvent.click(closedSwitch());
+		await userEvent.click(screen.getByRole('button', { name: /Rejected/ }));
+		expect(screen.getByText('Rejected Job')).toBeInTheDocument();
+	});
+
+	it('a Status chip for an end status shows its jobs while closed jobs are hidden', async () => {
+		mockApi([job(2, 'Rejected Job', rejected), job(3, 'Applied Job', applied)]);
+		mount();
+		await screen.findByText('Applied Job');
+		await pick('rej', /Status\s*Rejected/);
+		expect(closedSwitch()).not.toBeChecked();
+		expect(screen.getByText('Rejected Job')).toBeInTheDocument();
+		expect(screen.queryByText('Applied Job')).toBeNull();
+	});
+
+	it('same-kind chips widen, other kinds narrow, and the count reads 1 of 4 jobs', async () => {
+		mockApi([
+			job(1, 'A1', applied, { company: co(1, 'Stripe') }),
+			job(2, 'A2', screen_, { company: co(2, 'GitLab') }),
+			job(3, 'A3', applied, { company: co(2, 'GitLab') }),
+			job(4, 'A4', applied, { company: co(4, 'Other') }),
+		]);
+		mount();
+		await screen.findByText('A1');
+		await pick('stri', /Company\s*Stripe/);
+		await pick('gitl', /Company\s*GitLab/);
+		expect(screen.getByText('A1')).toBeInTheDocument();
+		expect(screen.getByText('A2')).toBeInTheDocument();
+		expect(screen.getByText('A3')).toBeInTheDocument();
+		expect(screen.queryByText('A4')).toBeNull();
+		await pick('appl', /Status\s*Applied/);
+		expect(screen.queryByText('A2')).toBeNull();
+		expect(screen.getByText('A1')).toBeInTheDocument();
+		expect(screen.getByText('A3')).toBeInTheDocument();
+		expect(screen.getByText('2 of 4 jobs')).toBeInTheDocument();
+		await userEvent.click(screen.getByRole('button', { name: 'Remove Company: GitLab' }));
+		expect(screen.getByText('1 of 4 jobs')).toBeInTheDocument();
+	});
+
+	it("typing a person's name, without picking, shows that person's job", async () => {
+		mockApi([
+			job(1, 'Has Person', applied, {
+				people: [{ id: 9, name: 'Robert Half', role: 'recruiter' }],
+			}),
+			job(2, 'No Person', applied),
+		]);
+		mount();
+		await screen.findByText('Has Person');
+		await userEvent.type(screen.getByRole('combobox', { name: 'Search jobs' }), 'obert');
+		expect(screen.getByText('Has Person')).toBeInTheDocument();
+		expect(screen.queryByText('No Person')).toBeNull();
+		expect(screen.getByText('1 of 2 jobs')).toBeInTheDocument();
+	});
+
+	it('while filtering, a collapsed Saved group with a match opens and an empty group is not rendered', async () => {
+		mockApi([job(1, 'Saved Match', saved), job(2, 'Applied Other', applied)]);
+		mount();
+		await screen.findByText('Applied Other');
+		expect(screen.queryByText('Saved Match')).toBeNull();
+		await userEvent.type(screen.getByRole('combobox', { name: 'Search jobs' }), 'match');
+		expect(screen.getByRole('button', { name: /^Saved Match/ })).toBeInTheDocument();
+		const heads = screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent);
+		expect(heads).toEqual([expect.stringContaining('Saved')]);
+	});
+
+	it('opening and closing groups while filtering leaves the unfiltered open state alone', async () => {
+		mockApi([job(1, 'Match Saved', saved), job(2, 'Match Applied', applied)]);
+		mount();
+		await screen.findByText('Match Applied');
+		const row = (title: string) => screen.queryByRole('button', { name: new RegExp(`^${title}`) });
+		const box = screen.getByRole('combobox', { name: 'Search jobs' });
+		await userEvent.type(box, 'match');
+		expect(row('Match Saved')).toBeInTheDocument();
+		await userEvent.click(screen.getByRole('button', { name: /^Applied/ }));
+		expect(row('Match Applied')).toBeNull();
+		await userEvent.click(screen.getByRole('button', { name: 'Collapse all' }));
+		expect(row('Match Saved')).toBeNull();
+		await userEvent.click(screen.getByRole('button', { name: 'Expand all' }));
+		expect(row('Match Saved')).toBeInTheDocument();
+		await userEvent.click(screen.getByRole('button', { name: /^Saved/ }));
+		await userEvent.clear(box);
+		// As before the filter: Applied open, Saved collapsed.
+		expect(row('Match Applied')).toBeInTheDocument();
+		expect(row('Match Saved')).toBeNull();
+	});
+
+	it('a new filter starts with every matching group open', async () => {
+		mockApi([job(1, 'Match Saved', saved), job(2, 'Match Applied', applied)]);
+		mount();
+		await screen.findByText('Match Applied');
+		const row = (title: string) => screen.queryByRole('button', { name: new RegExp(`^${title}`) });
+		const box = screen.getByRole('combobox', { name: 'Search jobs' });
+		await userEvent.type(box, 'mat');
+		await userEvent.click(screen.getByRole('button', { name: /^Applied/ }));
+		expect(row('Match Applied')).toBeNull();
+		await userEvent.type(box, 'ch');
+		expect(row('Match Applied')).toBeInTheDocument();
+	});
+
+	it('Expand all ignores end groups that are hidden', async () => {
+		mockApi([job(1, 'Applied Job', applied), job(2, 'Rejected Job', rejected)]);
+		mount();
+		await screen.findByText('Applied Job');
+		await userEvent.click(screen.getByRole('button', { name: /^Saved/ }));
+		// Everything on screen is open; the hidden Rejected group doesn't count.
+		expect(screen.getByRole('button', { name: 'Expand all' })).toBeDisabled();
+		await userEvent.click(screen.getByRole('button', { name: 'Collapse all' }));
+		await userEvent.click(screen.getByRole('button', { name: 'Expand all' }));
+		await userEvent.click(closedSwitch());
+		// It opened only what was on screen: Rejected still starts collapsed.
+		expect(screen.getByText('Applied Job')).toBeInTheDocument();
+		expect(screen.queryByText('Rejected Job')).toBeNull();
+	});
+
+	it('shows Nothing matches with a Clear that keeps the scope', async () => {
+		mockApi([job(1, 'Applied Job', applied)]);
+		mount();
+		await screen.findByText('Applied Job');
+		await userEvent.click(closedSwitch());
+		await userEvent.type(screen.getByRole('combobox', { name: 'Search jobs' }), 'zzz');
+		expect(screen.getByText('Nothing matches.')).toBeInTheDocument();
+		expect(screen.queryByRole('heading', { level: 2 })).toBeNull();
+		// Only the box's own Clear: Nothing matches has none of its own.
+		await userEvent.click(screen.getByRole('button', { name: 'Clear' }));
+		expect(screen.getByText('Applied Job')).toBeInTheDocument();
+		expect(closedSwitch()).toBeChecked();
+	});
+
+	it('drops remembered chips for a company with no jobs and for a status with none', async () => {
+		localStorage.setItem(
+			'landfallhq.filters.pipeline',
+			JSON.stringify({
+				scope: 'all',
+				chips: [
+					{ kind: 'company', kindLabel: 'Company', value: '99', label: 'Gone Inc' },
+					{ kind: 'status', kindLabel: 'Status', value: '3', label: 'Recruiter Screen' },
+				],
+			}),
+		);
+		mockApi([job(1, 'Applied Job', applied)]);
+		mount();
+		await screen.findByText('Applied Job');
+		expect(screen.queryByRole('button', { name: /^Remove / })).toBeNull();
+		expect(screen.queryByText(/of 1 jobs/)).toBeNull();
+		expect(closedSwitch()).toBeChecked();
+		expect(
+			JSON.parse(localStorage.getItem('landfallhq.filters.pipeline') ?? '{}').chips,
+		).toHaveLength(0);
+	});
+
+	it('keeps the remembered chips when the jobs fail to load', async () => {
+		const remembered = {
+			scope: 'all',
+			chips: [{ kind: 'company', kindLabel: 'Company', value: '1', label: 'Co1' }],
+		};
+		localStorage.setItem('landfallhq.filters.pipeline', JSON.stringify(remembered));
+		vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+			const url = String(input);
+			if (url === '/api/jobs') return json(500, { error: 'boom' });
+			if (url === '/api/statuses') return json(200, { statuses });
+			if (url === '/api/settings') return json(200, { dol: { timeZone: 'America/New_York' } });
+			return json(200, {});
+		});
+		mount();
+		expect(await screen.findByRole('alert')).toHaveTextContent("Couldn't load your jobs.");
+		expect(JSON.parse(localStorage.getItem('landfallhq.filters.pipeline') ?? '{}')).toEqual(
+			remembered,
+		);
+		expect(screen.getByRole('button', { name: 'Remove Company: Co1' })).toBeInTheDocument();
+	});
+
+	it('drops a remembered Status chip for a hidden status', async () => {
+		localStorage.setItem(
+			'landfallhq.filters.pipeline',
+			JSON.stringify({
+				scope: 'all',
+				chips: [{ kind: 'status', kindLabel: 'Status', value: '4', label: 'Secret Stage' }],
+			}),
+		);
+		mockApi([job(1, 'Applied Job', applied), job(3, 'Hidden Job', secret)]);
+		mount();
+		await screen.findByText('Applied Job');
+		expect(screen.queryByRole('button', { name: /^Remove / })).toBeNull();
+		expect(screen.queryByText('Nothing matches.')).toBeNull();
+		expect(
+			JSON.parse(localStorage.getItem('landfallhq.filters.pipeline') ?? '{}').chips,
+		).toHaveLength(0);
+	});
+
+	it('keeps only well-formed remembered chips', async () => {
+		localStorage.setItem(
+			'landfallhq.filters.pipeline',
+			JSON.stringify({
+				scope: 'active',
+				chips: [null, {}, { kind: 'company', kindLabel: 'Company', value: '1', label: 'Co1' }],
+			}),
+		);
+		mockApi([job(1, 'Applied Job', applied)]);
+		mount();
+		await screen.findByRole('button', { name: 'Remove Company: Co1' });
+		expect(screen.getAllByRole('button', { name: /^Remove / })).toHaveLength(1);
+		expect(screen.getByText('Applied Job')).toBeInTheDocument();
+	});
+
+	it('hides end-status groups until Show closed is on', async () => {
+		mockApi([job(1, 'Applied Job', applied), job(2, 'Rejected Job', rejected)]);
+		mount();
+		await screen.findByText('Applied Job');
+		const heads = () => screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent);
+		expect(heads().some((h) => h?.includes('Rejected'))).toBe(false);
+		await userEvent.click(closedSwitch());
+		expect(heads().some((h) => h?.includes('Rejected'))).toBe(true);
+	});
+
+	it('Show closed counts the closed jobs, is a 44px switch on phones and is remembered', async () => {
+		mockApi([
+			job(1, 'Applied Job', applied),
+			job(2, 'Rejected Job', rejected),
+			job(3, 'Old Job', rejected),
+			job(4, 'Hidden Job', secret),
+		]);
+		mount();
+		await screen.findByText('Applied Job');
+		const sw = screen.getByRole('switch', { name: 'Show closed (2)' });
+		expect(sw).not.toBeChecked();
+		expect(sw.closest('label')).toHaveClass('min-h-11');
+		await userEvent.click(sw);
+		expect(sw).toBeChecked();
+		expect(JSON.parse(localStorage.getItem('landfallhq.filters.pipeline') ?? '{}').scope).toBe(
+			'all',
+		);
+	});
+
+	it('with every job closed, says so and offers Show closed', async () => {
+		mockApi([job(2, 'Rejected Job', rejected), job(3, 'Old Job', rejected)]);
+		mount();
+		expect(await screen.findByText(/No open jobs\./)).toBeInTheDocument();
+		await userEvent.click(screen.getByRole('button', { name: 'Show closed (2)' }));
+		expect(closedSwitch()).toBeChecked();
+		expect(screen.queryByText(/No open jobs/)).toBeNull();
+		await userEvent.click(screen.getByRole('button', { name: /^Rejected/ }));
+		expect(screen.getByText('Old Job')).toBeInTheDocument();
+	});
+
+	it('?job= still opens a closed job while closed jobs are hidden', async () => {
+		mockApi([job(1, 'Applied Job', applied), job(2, 'Rejected Job', rejected)]);
+		mount('/pipeline?job=2');
+		const panel = await screen.findByRole('article', { name: 'Rejected Job' });
+		expect(within(panel).getByLabelText('Title')).toHaveValue('Rejected Job');
+		// Back on the list, closed jobs are still hidden.
+		await userEvent.click(within(panel).getByRole('button', { name: '← Pipeline' }));
+		expect(await screen.findByRole('switch', { name: /^Show closed/ })).not.toBeChecked();
+		expect(screen.queryByText('Rejected Job')).toBeNull();
+	});
+
+	it('falls back to the defaults when the remembered value is malformed', async () => {
+		localStorage.setItem(
+			'landfallhq.filters.pipeline',
+			JSON.stringify({ chips: 'x', scope: 'nope' }),
+		);
+		mockApi([job(1, 'Applied Job', applied)]);
+		mount();
+		await screen.findByText('Applied Job');
+		expect(closedSwitch()).not.toBeChecked();
+	});
+
+	it('brings the scope and chips back after a remount', async () => {
+		mockApi([job(1, 'A1', applied, { company: co(1, 'Stripe') }), job(2, 'A2', applied)]);
+		const first = render(
+			<MemoryRouter initialEntries={['/pipeline']}>
+				<Pipeline />
+			</MemoryRouter>,
+		);
+		await screen.findByText('A1');
+		await userEvent.click(closedSwitch());
+		await pick('stri', /Company\s*Stripe/);
+		first.unmount();
+		mount();
+		await screen.findByRole('button', { name: 'Remove Company: Stripe' });
+		expect(closedSwitch()).toBeChecked();
+		expect(screen.queryByText('A2')).toBeNull();
+	});
+});
+
+describe('Pipeline: the offer moment', () => {
+	const offer = st(6, 'Offer', 'offer');
+	const withOffer: StatusRow[] = [...statuses, offer];
+
+	/** One job that moves with the status POST, so the refetch shows it in its new group. */
+	function mockMove(start: JobListItem) {
+		let current = start;
+		const calls: Calls = [];
+		vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+			const url = String(input);
+			const method = init?.method ?? 'GET';
+			if (method !== 'GET') calls.push({ method, url, body: JSON.parse(String(init?.body)) });
+			if (url === '/api/jobs' && method === 'GET') return json(200, { jobs: [current] });
+			if (url === '/api/statuses') return json(200, { statuses: withOffer });
+			if (url === '/api/settings') return json(200, { dol: { timeZone: 'America/New_York' } });
+			if (url === `/api/jobs/${start.id}/status`) {
+				const to = withOffer.find((s) => s.id === JSON.parse(String(init?.body)).statusId);
+				if (to) current = { ...current, statusId: to.id, status: to };
+				return json(200, { ...current, history: [{ id: 41, jobId: start.id }] });
+			}
+			// The job page loads the job itself.
+			if (url === `/api/jobs/${start.id}`)
+				return json(200, { ...current, history: [], contacts: [], interactions: [], tasks: [] });
+			if (url.endsWith('/interviews')) return json(200, { interviews: [] });
+			if (url.startsWith('/api/companies/'))
+				return json(200, { ...start.company, editedFields: [] });
+			return json(200, {});
+		});
+		return calls;
+	}
+
+	afterEach(() => {
+		vi.useRealTimers();
+	});
+
+	const FOLLOW = 'Offer from Acme. Add the numbers to compare it.';
+	const acme = { company: { id: 1, name: 'Acme', logoUrl: null } };
+
+	it('choosing Offer plays on the row and shows the toast with Add offer details', async () => {
+		const user = fakeTime();
+		const calls = mockMove(job(1, 'Staff Engineer', screen_, acme));
+		mount();
+		await chooseStatus('Staff Engineer', 'Offer', user);
+		await screen.findByRole('button', { name: 'Change status for Staff Engineer' });
+		expect(screen.queryByText(FOLLOW)).toBeNull();
+		await wait(OFFER_MS.done);
+		expect(screen.getByText(FOLLOW)).toBeInTheDocument();
+		expect(calls).toEqual([{ method: 'POST', url: '/api/jobs/1/status', body: { statusId: 6 } }]);
+		expect(localStorage.getItem('lf_moment:offer:1:41')).not.toBeNull();
+		await user.click(screen.getByRole('button', { name: 'Add offer details' }));
+		expect(await screen.findByText('Staff Engineer at Acme')).toBeInTheDocument();
+		await user.click(screen.getByRole('button', { name: 'Cancel' }));
+		await user.click(screen.getByRole('button', { name: 'Later' }));
+		expect(screen.queryByText(FOLLOW)).toBeNull();
+	});
+
+	it('the toast is a labelled region that takes focus, and Later gives it back to the status button', async () => {
+		const user = fakeTime();
+		mockMove(job(1, 'Staff Engineer', screen_, acme));
+		mount();
+		await chooseStatus('Staff Engineer', 'Offer', user);
+		await screen.findByRole('button', { name: 'Change status for Staff Engineer' });
+		await wait(OFFER_MS.done);
+		const toast = screen.getByRole('region', { name: 'Offer next step' });
+		expect(within(toast).getByRole('button', { name: 'Add offer details' })).toHaveFocus();
+		await user.click(within(toast).getByRole('button', { name: 'Later' }));
+		expect(screen.queryByRole('region', { name: 'Offer next step' })).toBeNull();
+		expect(screen.getByRole('button', { name: 'Change status for Staff Engineer' })).toHaveFocus();
+	});
+
+	it('a tap on the row mid-moment only skips: the job panel stays closed', async () => {
+		const user = fakeTime();
+		mockMove(job(1, 'Staff Engineer', screen_, acme));
+		mount();
+		await chooseStatus('Staff Engineer', 'Offer', user);
+		await screen.findByRole('button', { name: 'Change status for Staff Engineer' });
+		await waitFor(() => expect(document.querySelector('svg[data-raised]')).not.toBeNull());
+		await user.click(screen.getByRole('button', { name: /^Staff Engineer/, pressed: false }));
+		// Skipped to the end: the follow-up is up, and no job was opened.
+		expect(await screen.findByText(FOLLOW)).toBeInTheDocument();
+		expect(screen.getByTestId('search')).toHaveTextContent('');
+		expect(screen.queryByRole('dialog')).toBeNull();
+	});
+
+	it('a tap on the status button mid-moment only skips: its menu stays closed', async () => {
+		const user = fakeTime();
+		mockMove(job(1, 'Staff Engineer', screen_, acme));
+		mount();
+		await chooseStatus('Staff Engineer', 'Offer', user);
+		const button = await screen.findByRole('button', { name: 'Change status for Staff Engineer' });
+		await waitFor(() => expect(document.querySelector('svg[data-raised]')).not.toBeNull());
+		// Radix opens the menu on pointer-down, before any click (the follow-up taking focus would
+		// close it again, so look while the press is down).
+		await user.pointer({ keys: '[MouseLeft>]', target: button });
+		expect(screen.queryByRole('menu')).toBeNull();
+		await user.pointer({ keys: '[/MouseLeft]', target: button });
+		expect(await screen.findByText(FOLLOW)).toBeInTheDocument();
+		expect(screen.queryByRole('menu')).toBeNull();
+		expect(screen.queryByRole('dialog')).toBeNull();
+	});
+
+	it('the row keeps its layout while the flag shows in its status button: no gutter is added', async () => {
+		const user = fakeTime();
+		mockMove(job(1, 'Staff Engineer', screen_, acme));
+		mount();
+		const row = () => document.querySelector('li[data-job-id="1"]') as HTMLElement;
+		const layout = () => row().querySelector('[aria-pressed]')?.parentElement?.className;
+		await screen.findByRole('button', { name: 'Change status for Staff Engineer' });
+		const before = layout();
+		await chooseStatus('Staff Engineer', 'Offer', user);
+		await waitFor(() => expect(row().querySelector('svg[data-raised]')).not.toBeNull());
+		// The flag runs up in the status button, not in a corner of its own.
+		expect(
+			screen
+				.getByRole('button', { name: 'Change status for Staff Engineer' })
+				.querySelector('svg[data-raised]'),
+		).not.toBeNull();
+		expect(layout()).toBe(before);
+		expect(row().querySelector('.pr-9')).toBeNull();
+		await wait(OFFER_MS.done);
+		expect(row().querySelector('svg[data-raised]')).toBeNull();
+		expect(layout()).toBe(before);
+	});
+
+	it('choosing Offer on the job page plays the flag in its Status card, then shows the toast', async () => {
+		const user = fakeTime();
+		mockMove(job(1, 'Staff Engineer', screen_, acme));
+		mount('/pipeline?job=1');
+		const card = await screen.findByRole('region', { name: 'Status' });
+		await chooseStatus('Staff Engineer', 'Offer', user);
+		await waitFor(() => expect(card.querySelector('svg[data-raised]')).not.toBeNull());
+		expect(screen.queryByText(FOLLOW)).toBeNull();
+		await wait(OFFER_MS.done);
+		expect(card.querySelector('svg[data-raised]')).toBeNull();
+		expect(screen.getByText(FOLLOW)).toBeInTheDocument();
+	});
+
+	it('moving to any other status shows no toast', async () => {
+		const user = fakeTime();
+		mockMove(job(1, 'Staff Engineer', applied));
+		mount();
+		await chooseStatus('Staff Engineer', 'Recruiter Screen', user);
+		await screen.findByRole('button', { name: 'Change status for Staff Engineer' });
+		await wait(OFFER_MS.done + 500);
+		expect(screen.queryByText(/Add the numbers to compare it/)).toBeNull();
+		expect(screen.queryByRole('button', { name: 'Add offer details' })).toBeNull();
+	});
+
+	it('a move already played on this device plays nothing', async () => {
+		const user = fakeTime();
+		localStorage.setItem('lf_moment:offer:1:41', '1');
+		const calls = mockMove(job(1, 'Staff Engineer', screen_));
+		mount();
+		await chooseStatus('Staff Engineer', 'Offer', user);
+		await waitFor(() => expect(calls).toHaveLength(1));
+		await wait(OFFER_MS.done + 500);
+		expect(document.querySelector('svg[data-raised]')).toBeNull();
+		expect(screen.queryByRole('button', { name: 'Add offer details' })).toBeNull();
+	});
+});
+
+describe('Pipeline: Landfall on accepting an offer', () => {
+	afterEach(() => {
+		vi.useRealTimers();
+	});
+
+	const accepted = st(7, 'Accepted', 'accepted', { isEnd: true });
+	const withAccepted: StatusRow[] = [...statuses, accepted];
+
+	function mockAccept(start: JobListItem) {
+		let current = start;
+		vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+			const url = String(input);
+			const method = init?.method ?? 'GET';
+			if (url === '/api/jobs' && method === 'GET') return json(200, { jobs: [current] });
+			if (url === '/api/statuses') return json(200, { statuses: withAccepted });
+			if (url === '/api/settings') return json(200, { dol: { timeZone: 'America/New_York' } });
+			if (url === '/api/wrapup') return json(200, { items: [wrapUpItem()] });
+			if (url === `/api/jobs/${start.id}/status`) {
+				const to = withAccepted.find((s) => s.id === JSON.parse(String(init?.body)).statusId);
+				if (to) current = { ...current, statusId: to.id, status: to };
+				return json(200, { ...current, history: [{ id: 51, jobId: start.id }] });
+			}
+			return json(200, {});
+		});
+	}
+
+	function mountWithAnnouncer() {
+		render(
+			<MemoryRouter initialEntries={['/pipeline']}>
+				<Announcer>
+					<Pipeline />
+				</Announcer>
+			</MemoryRouter>,
+		);
+	}
+
+	const acme = { company: { id: 1, name: 'Acme', logoUrl: null } };
+
+	it('choosing Accepted opens Landfall, which carries the result itself; Not now closes it', async () => {
+		const user = fakeTime();
+		mockAccept(job(1, 'Staff Engineer', screen_, acme));
+		mountWithAnnouncer();
+		await chooseStatus('Staff Engineer', 'Accepted', user);
+		const dialog = await screen.findByRole('dialog', { name: 'Landfall' });
+		expect(dialog).toHaveAccessibleDescription('You accepted Staff Engineer at Acme');
+		// Nothing in the Announcer all through the scene: the dialog carries the result.
+		await wait(LANDFALL_MS.end);
+		expect(screen.getByTestId('announcer')).toBeEmptyDOMElement();
+		await user.click(await within(dialog).findByRole('button', { name: 'Not now' }));
+		await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+	});
+
+	it('choosing any other status opens no Landfall', async () => {
+		const user = fakeTime();
+		mockAccept(job(1, 'Staff Engineer', applied, acme));
+		mountWithAnnouncer();
+		await chooseStatus('Staff Engineer', 'Recruiter Screen', user);
+		await screen.findByRole('button', { name: 'Change status for Staff Engineer' });
+		await wait(LANDFALL_MS.end);
+		expect(screen.queryByRole('dialog', { name: 'Landfall' })).toBeNull();
+		expect(screen.getByTestId('announcer')).toHaveTextContent('');
+	});
+});
+
+describe('Pipeline: loading and errors', () => {
+	it('shows Loading… and no group headers until the jobs arrive', async () => {
+		mockApi([job(1, 'Applied Job', applied)]);
+		mount();
+		expect(screen.getByText('Loading…')).toBeInTheDocument();
+		expect(screen.queryByRole('button', { name: /^Applied/ })).toBeNull();
+		expect(await screen.findByText('Applied Job')).toBeInTheDocument();
+		expect(screen.queryByText('Loading…')).toBeNull();
+	});
+
+	it('a failed load offers Try again, which loads the jobs', async () => {
+		let fail = true;
+		vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+			const url = String(input);
+			if (url === '/api/jobs')
+				return fail
+					? json(500, { error: 'boom' })
+					: json(200, { jobs: [job(1, 'Applied Job', applied)] });
+			if (url === '/api/statuses') return json(200, { statuses });
+			return json(200, { dol: { timeZone: 'America/New_York' } });
+		});
+		mount();
+		expect(await screen.findByRole('alert')).toHaveTextContent("Couldn't load your jobs.");
+		fail = false;
+		await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
+		expect(await screen.findByText('Applied Job')).toBeInTheDocument();
+		expect(screen.queryByRole('alert')).toBeNull();
+	});
+
+	it('with no jobs at all, says how to add one', async () => {
+		mockApi([]);
+		mount();
+		expect(await screen.findByText('No jobs yet. Add one or paste a posting.')).toBeInTheDocument();
+	});
+
+	it('the status button is busy while a move is in flight', async () => {
+		let release: () => void = () => {};
+		const base = mockApi([job(1, 'Applied Job', applied)]);
+		const fetchMock = vi.mocked(fetch);
+		const inner = fetchMock.getMockImplementation();
+		fetchMock.mockImplementation(async (input, init) => {
+			if (String(input).endsWith('/status')) {
+				base.push({ method: 'POST', url: String(input), body: null });
+				await new Promise<void>((r) => {
+					release = r;
+				});
+				return json(200, { id: 1, history: [] });
+			}
+			return inner?.(input, init) as Promise<Response>;
+		});
+		mount();
+		await chooseStatus('Applied Job', 'Recruiter Screen');
+		const button = screen.getByRole('button', { name: 'Change status for Applied Job' });
+		await waitFor(() => expect(button).toBeDisabled());
+		expect(button).toHaveTextContent('Moving…');
+		await act(async () => release());
+		await waitFor(() => expect(button).toBeEnabled());
+	});
+
+	it('a tap outside the Add job sheet keeps it open, so nothing typed is lost', async () => {
+		mockApi([]);
+		mount('/pipeline?add=1');
+		expect(await screen.findByRole('heading', { name: 'Add job' })).toBeInTheDocument();
+		await new Promise((r) => setTimeout(r, 0));
+		const overlay = document.querySelector('[data-slot="sheet-overlay"]') as HTMLElement;
+		fireEvent.pointerDown(overlay);
+		fireEvent.click(overlay);
+		await new Promise((r) => setTimeout(r, 10));
+		expect(screen.getByRole('heading', { name: 'Add job' })).toBeInTheDocument();
+	});
+});

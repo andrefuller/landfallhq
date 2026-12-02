@@ -1,0 +1,1 @@
+ALTER TABLE `interview` ADD `asked_for` text;

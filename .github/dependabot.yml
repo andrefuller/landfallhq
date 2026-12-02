@@ -1,0 +1,74 @@
+# Version updates, each arriving as a PR that CI checks: the Node base image (by digest, in
+# Dockerfile), the Gotenberg and ntfy images (by digest, in compose.yaml), the CI actions (by commit
+# SHA) and the npm packages (pnpm-lock.yaml). Each title starts with a conventional type
+# (pr-title.yml): updates that ship in the app are fix(deps), so Release Please counts them as a
+# patch; dev-only packages are chore(deps) and the CI actions ci(deps), which don't make a release.
+#
+# Weekly and batched by type, as in trips-platform: one PR for dev packages (majors included), one
+# for the app's minor and patch updates, one per image file and one for the actions. A major update to a
+# package the app ships still gets its own PR, to review on its own.
+#
+# main requires branches to be up to date, so PRs merge one at a time and each is rebased just
+# before it merges. Auto-rebasing every open PR after each merge would only rerun CI on PRs that
+# get rebased again anyway.
+version: 2
+updates:
+  - package-ecosystem: docker
+    directory: /
+    commit-message:
+      prefix: fix
+      include: scope
+    schedule:
+      interval: weekly
+    rebase-strategy: disabled
+    groups:
+      images:
+        patterns: ["*"]
+    ignore:
+      # Stay on the Node 24 LTS line (matches .nvmrc); moving majors is a deliberate change.
+      - dependency-name: node
+        update-types: ["version-update:semver-major"]
+  # The Gotenberg (PDF) and ntfy (phone reminders) images in compose.yaml, by digest: one PR.
+  - package-ecosystem: docker-compose
+    directory: /
+    commit-message:
+      prefix: fix
+      include: scope
+    schedule:
+      interval: weekly
+    rebase-strategy: disabled
+    groups:
+      compose-images:
+        patterns: ["*"]
+    ignore:
+      # Stay on Gotenberg 8; a new major (its API may change) is a deliberate change.
+      - dependency-name: gotenberg/gotenberg
+        update-types: ["version-update:semver-major"]
+  - package-ecosystem: github-actions
+    directory: /
+    commit-message:
+      prefix: ci
+      include: scope
+    schedule:
+      interval: weekly
+    rebase-strategy: disabled
+    groups:
+      actions:
+        patterns: ["*"]
+  - package-ecosystem: npm
+    directory: /
+    commit-message:
+      prefix: fix
+      prefix-development: chore
+      include: scope
+    schedule:
+      interval: weekly
+    rebase-strategy: disabled
+    groups:
+      # Dev-only packages (tests, lint, build tools), majors included: chore(deps).
+      dev-dependencies:
+        dependency-type: development
+      # What the app ships, minor and patch only: fix(deps). Each major gets its own PR.
+      production-dependencies:
+        dependency-type: production
+        update-types: ["minor", "patch"]

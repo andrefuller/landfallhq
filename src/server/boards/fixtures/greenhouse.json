@@ -1,0 +1,29 @@
+{
+	"jobs": [
+		{
+			"id": 101,
+			"title": "Senior Frontend Engineer",
+			"location": { "name": "Remote - US" },
+			"absolute_url": "https://boards.greenhouse.io/acme/jobs/101",
+			"updated_at": "2026-10-01T12:00:00-04:00",
+			"first_published": "2026-09-20T12:00:00-04:00",
+			"content": "&lt;p&gt;Build &lt;b&gt;great&lt;/b&gt; UI&amp;amp;UX.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;React&lt;/li&gt;&lt;/ul&gt;"
+		},
+		{
+			"id": 102,
+			"title": "Data Engineer",
+			"location": { "name": "London, UK" },
+			"absolute_url": "https://boards.greenhouse.io/acme/jobs/102",
+			"updated_at": "2026-10-02T12:00:00Z",
+			"content": "&lt;div&gt;Pipelines all day.&lt;/div&gt;"
+		},
+		{
+			"id": 103,
+			"title": "Designer",
+			"location": null,
+			"absolute_url": "https://boards.greenhouse.io/acme/jobs/103",
+			"updated_at": "2026-10-03T12:00:00Z",
+			"content": "&lt;p&gt;Make it pretty.&lt;/p&gt;"
+		}
+	]
+}

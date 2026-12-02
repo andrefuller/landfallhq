@@ -1,0 +1,812 @@
+import {
+	ClipboardPasteIcon,
+	FileTextIcon,
+	NotebookPenIcon,
+	Trash2Icon,
+	WandSparklesIcon,
+} from 'lucide-react';
+import {
+	lazy,
+	type ReactNode,
+	Suspense,
+	useCallback,
+	useEffect,
+	useId,
+	useRef,
+	useState,
+} from 'react';
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router';
+import { CompanyLogo } from '@/components/CompanyLogo';
+import { Field, selectCls } from '@/components/form';
+import { LoadError, Loading } from '@/components/load-error';
+import { SectionCard } from '@/components/section-card';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Label } from '@/components/ui/label';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { Textarea } from '@/components/ui/textarea';
+import { api } from '@/lib/api';
+import { getGoogleStatus } from '@/lib/shared-read';
+import { useSplit } from '@/lib/use-split';
+import type {
+	InterviewRow,
+	JobDetail,
+	JobInterviews,
+	JobPatch,
+	StatusRow,
+} from '../../../shared/api';
+import type { CanAttachResume } from '../../../shared/drafts';
+import { NO_RESUME_REASON } from '../../../shared/drafts-values';
+import type { ProposalItem } from '../../../shared/mail';
+import { CompanyCard } from '../companies/CompanyCard';
+import { InteractionForm } from '../contacts/InteractionForm';
+import { TaskList } from '../contacts/TaskList';
+import { FromEmailCard } from '../mail/FromEmailCard';
+import { AddOfferDialog } from '../offers/AddOfferDialog';
+import { ListEditor } from '../paste/JobDraftForm';
+import { PasteThreadDialog } from '../threads/ThreadFlow';
+import { Activity } from './ActivityTab';
+import { ApplicationCard } from './ApplicationCard';
+import { DeleteJobDialog } from './DeleteJobDialog';
+import { FitPanel } from './FitPanel';
+import { Interviews } from './InterviewsTab';
+import { People } from './PeopleTab';
+import { UpdateJobDialog } from './UpdateJobDialog';
+
+// Loaded the first time they open it: most visits to a job never tailor it.
+const TailorSheet = lazy(() =>
+	import('../tailor/TailorSheet').then((m) => ({ default: m.TailorSheet })),
+);
+
+const btn = 'h-11 md:h-9';
+const NO_RESUME: CanAttachResume = { ok: false, reason: NO_RESUME_REASON };
+const TABS = ['overview', 'people', 'activity', 'interviews', 'tasks'] as const;
+type Tab = (typeof TABS)[number];
+
+/**
+ * One job as a page in place of the Pipeline list: its Overview, People, Activity, Interviews
+ * and Tasks tabs, beside what to do next (status, email, tailoring, follow-up). `onClose` goes
+ * back to the list; `onChanged` lets the list refresh.
+ */
+export function JobPanel({
+	jobId,
+	timeZone,
+	statuses = [],
+	status,
+	onClose,
+	onChanged,
+}: {
+	jobId: number;
+	timeZone: string;
+	statuses?: StatusRow[];
+	/** The job's status control. The page makes it: a move can open its dialogs and moments. */
+	status?: ReactNode;
+	onClose: () => void;
+	onChanged: () => void;
+}) {
+	const titleId = useId();
+	const [job, setJob] = useState<JobDetail | null>(null);
+	const [interviews, setInterviews] = useState<InterviewRow[]>([]);
+	const [canAttachResume, setCanAttachResume] = useState<CanAttachResume>(NO_RESUME);
+	// An email card is playing the offer moment, whose follow-up has its own Add offer details.
+	const [offerPlaying, setOfferPlaying] = useState(false);
+	// Bumped on every reload, so the email cards are read again with the job.
+	const [mailRead, setMailRead] = useState(0);
+	// What the app did for this job's emails (applied on its own or confirmed), for Activity.
+	const [recent, setRecent] = useState<ProposalItem[]>([]);
+	const [error, setError] = useState(false);
+	const [pasting, setPasting] = useState(false);
+	const [updating, setUpdating] = useState(false);
+	// Bumped once an update from text or PDF is saved and the job reloaded: the Overview form's
+	// fields start from the job only when they mount, so a new key shows the saved values.
+	const [updated, setUpdated] = useState(0);
+	// What the paste box handed over for this opening of the update dialog.
+	const [updateInitial, setUpdateInitial] = useState<{ text?: string; url?: string }>();
+	const [deleting, setDeleting] = useState(false);
+	// The open tab and the tailoring review live in the URL (?tab=, ?tailor=1), so a reload of the
+	// home-screen app comes back to them. The page clears both when the panel closes.
+	const [params, setParams] = useSearchParams();
+	const location = useLocation();
+	// Keeps the entry's state (Pipeline marks a job it opened from the list), so ← Pipeline still
+	// steps back to the list after a tab change.
+	const setParam = (key: string, value: string | null) =>
+		setParams(
+			(p) => {
+				const next = new URLSearchParams(p);
+				if (value === null) next.delete(key);
+				else next.set(key, value);
+				return next;
+			},
+			{ replace: true, state: location.state },
+		);
+	// The paste box links here with ?update=1 and its input in router state; take it once, then drop
+	// both so a reload or Back doesn't read it again. ?update=1 alone does nothing.
+	const navigate = useNavigate();
+	useEffect(() => {
+		if (params.get('update') !== '1') return;
+		const handed = (location.state as { update?: { text?: string; url?: string } } | null)?.update;
+		if (handed && (handed.text || handed.url)) {
+			setUpdateInitial(handed);
+			setUpdating(true);
+		}
+		const next = new URLSearchParams(params);
+		next.delete('update');
+		navigate(
+			{ pathname: location.pathname, search: next.toString() },
+			{ replace: true, state: null },
+		);
+	}, [params, location.pathname, location.state, navigate]);
+	const tailoring = params.get('tailor') === '1';
+	const setTailoring = (open: boolean) => setParam('tailor', open ? '1' : null);
+	// Mounted from its first open on, so closing it still animates out.
+	const [tailorSeen, setTailorSeen] = useState(tailoring);
+	if (tailoring && !tailorSeen) setTailorSeen(true);
+	const tab = TABS.find((t) => t === params.get('tab')) ?? 'overview';
+	// Tabs stay mounted once seen, so typing in one survives a switch to another.
+	const [seen, setSeen] = useState(() => new Set([tab]));
+	// (Hidden, not just out of sight: screen readers skip them too.)
+	const keep = (t: Tab) => ({
+		forceMount: seen.has(t) ? (true as const) : undefined,
+		hidden: t !== tab,
+		className: 'data-[state=inactive]:hidden',
+	});
+	// Once per panel: the round badges say nothing about Calendar until Google is connected.
+	const [googleConnected, setGoogleConnected] = useState(false);
+	useEffect(() => {
+		getGoogleStatus().then(
+			(s) => setGoogleConnected(s.connected === true && !s.needsReconnect),
+			() => {},
+		);
+	}, []);
+
+	// The job replaces the list, so it starts at the top of the page, like any page.
+	// biome-ignore lint/correctness/useExhaustiveDependencies: once per job opened
+	useEffect(() => {
+		window.scrollTo?.(0, 0);
+	}, [jobId]);
+
+	// A save that finishes after the panel moved to another job must not load the old one over it.
+	const current = useRef(jobId);
+	current.current = jobId;
+
+	const load = useCallback(async () => {
+		try {
+			const [detail, rounds, doneMail] = await Promise.all([
+				api.get<JobDetail>(`/api/jobs/${jobId}`),
+				api.get<JobInterviews>(`/api/jobs/${jobId}/interviews`),
+				// Mail items are extra: the job still opens if they can't be read.
+				Promise.all(
+					(['applied', 'confirmed'] as const).map((state) =>
+						api
+							.get<{ proposals: ProposalItem[] }>(`/api/proposals?state=${state}&jobId=${jobId}`)
+							.then((r) => r.proposals ?? [])
+							.catch(() => []),
+					),
+				).then((lists) => lists.flat()),
+			]);
+			if (current.current !== jobId) return;
+			setJob(detail);
+			setInterviews(rounds.interviews);
+			setCanAttachResume(rounds.canAttachResume ?? NO_RESUME);
+			setRecent(doneMail);
+			setMailRead((n) => n + 1);
+			setError(false);
+		} catch {
+			setError(true);
+		}
+	}, [jobId]);
+
+	useEffect(() => {
+		void load();
+	}, [load]);
+
+	// Check on open: what you sent from Gmail lately, then the job again if that changed anything.
+	useEffect(() => {
+		api.send<{ changed?: number }>('POST', '/api/mail/sync-sent').then(
+			(r) => {
+				if (r?.changed) void load();
+			},
+			() => {},
+		);
+	}, [load]);
+
+	const changed = useCallback(async () => {
+		await load();
+		onChanged();
+	}, [load, onChanged]);
+
+	const place = job ? [job.company.name, job.location, job.workMode].filter(Boolean) : [];
+	const split = useSplit();
+	const statusControl =
+		status ??
+		(job && (
+			<Badge variant="outline" className="w-fit">
+				{job.status.label}
+			</Badge>
+		));
+
+	return (
+		<article aria-labelledby={titleId} className="grid grid-cols-[minmax(0,1fr)] gap-g34">
+			<header className="grid gap-g8">
+				<button
+					type="button"
+					onClick={onClose}
+					className="flex min-h-11 w-fit items-center text-small text-primary hover:underline md:min-h-0"
+				>
+					← Pipeline
+				</button>
+				{job && (
+					<p className="flex items-center gap-g13 text-muted-foreground">
+						<CompanyLogo name={job.company.name} logoUrl={job.company.logoUrl} />
+						{place.join(' · ')}
+					</p>
+				)}
+				<h1 id={titleId} className="text-heading font-semibold [overflow-wrap:anywhere]">
+					{job?.title ?? 'Job'}
+				</h1>
+				{/* Stacked, the Actions column ends a long page: keep the status in reach. */}
+				{job && !split && (
+					<section aria-label="Status" className="flex flex-wrap items-center gap-g13">
+						{statusControl}
+					</section>
+				)}
+			</header>
+			{job && (
+				<DeleteJobDialog
+					open={deleting}
+					jobId={jobId}
+					name={`${job.title} at ${job.company.name}`}
+					onOpenChange={setDeleting}
+					onDeleted={() => {
+						setDeleting(false);
+						onChanged();
+						onClose();
+					}}
+				/>
+			)}
+			{tailorSeen && (
+				<Suspense fallback={null}>
+					<TailorSheet
+						jobId={jobId}
+						open={tailoring}
+						onClose={() => setTailoring(false)}
+						job={job ?? undefined}
+						timeZone={timeZone}
+						onApplied={() => void changed()}
+					/>
+				</Suspense>
+			)}
+			{job && (
+				<UpdateJobDialog
+					job={{ id: job.id, title: job.title }}
+					open={updating}
+					onOpenChange={(o) => {
+						setUpdating(o);
+						if (!o) setUpdateInitial(undefined);
+					}}
+					initial={updateInitial}
+					onSaved={() => void changed().then(() => setUpdated((n) => n + 1))}
+				/>
+			)}
+			<PasteThreadDialog
+				open={pasting}
+				jobId={jobId}
+				onOpenChange={setPasting}
+				onDone={() => void changed()}
+			/>
+			{error ? <LoadError what="this job" onRetry={() => void load()} /> : !job && <Loading />}
+			{job && (
+				// The golden split from 1280px: the job on the 61.8% side, what to do next on the
+				// 38.2% side. Narrower, the two stack, the job first.
+				<div className="grid grid-cols-[minmax(0,1fr)] items-start gap-g34 xl:grid-cols-[minmax(0,1.618fr)_minmax(0,1fr)]">
+					{/* Company replies can carry several proposals each: they go above the tabs, wide. */}
+					<div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-g21">
+						<FromEmailCard
+							key={jobId}
+							jobId={jobId}
+							timeZone={timeZone}
+							refresh={mailRead}
+							onChanged={() => void changed()}
+							onSettling={(playing) => {
+								setOfferPlaying(playing);
+								void changed();
+							}}
+						/>
+						<Tabs
+							value={tab}
+							onValueChange={(t) => {
+								setSeen((s) => new Set(s).add(t as Tab));
+								setParam('tab', t === 'overview' ? null : t);
+							}}
+							className="min-w-0"
+						>
+							<TabsList>
+								<TabsTrigger value="overview">Overview</TabsTrigger>
+								<TabsTrigger value="people">People</TabsTrigger>
+								<TabsTrigger value="activity">Activity</TabsTrigger>
+								<TabsTrigger value="interviews">Interviews</TabsTrigger>
+								<TabsTrigger value="tasks">Tasks</TabsTrigger>
+							</TabsList>
+							<TabsContent value="overview" {...keep('overview')}>
+								<CompanyCard
+									key={job.company.id}
+									companyId={job.company.id}
+									onChanged={() => void changed()}
+								/>
+								<FitPanel key={job.id} job={job} onScored={() => void changed()} />
+								<Overview
+									job={job}
+									revision={updated}
+									onSaved={changed}
+									// The offer moment's follow-up has its own Add offer details meanwhile.
+									offerFollowUp={offerPlaying}
+								/>
+							</TabsContent>
+							<TabsContent value="people" {...keep('people')}>
+								<People job={job} onChange={changed} />
+							</TabsContent>
+							<TabsContent
+								value="activity"
+								{...keep('activity')}
+								className="grid gap-g21 data-[state=inactive]:hidden"
+							>
+								<InteractionForm
+									jobId={job.id}
+									pick={{
+										field: 'contactId',
+										label: 'With',
+										none: 'No one recorded',
+										options: job.contacts.map((c) => ({ id: c.id, name: c.name })),
+									}}
+									timeZone={timeZone}
+									onLogged={changed}
+								/>
+								<Activity
+									job={job}
+									statuses={statuses}
+									timeZone={timeZone}
+									recent={recent}
+									interviews={interviews}
+									onUndone={() => void changed()}
+									onDeleted={() => void changed()}
+								/>
+							</TabsContent>
+							<TabsContent value="interviews" {...keep('interviews')}>
+								<Interviews
+									jobId={job.id}
+									linkedIds={job.contacts.map((c) => c.id)}
+									company={job.company.name}
+									rounds={interviews}
+									contacts={job.contacts.flatMap((c) =>
+										c.email ? [{ id: c.id, name: c.name, email: c.email, role: c.role }] : [],
+									)}
+									canAttachResume={canAttachResume}
+									timeZone={timeZone}
+									googleConnected={googleConnected}
+									onChange={changed}
+								/>
+							</TabsContent>
+							<TabsContent value="tasks" {...keep('tasks')}>
+								<TaskList tasks={job.tasks} jobId={job.id} onChange={changed} />
+							</TabsContent>
+						</Tabs>
+					</div>
+					<aside aria-label="Actions" className="grid grid-cols-[minmax(0,1fr)] gap-g21">
+						{split && (
+							<SectionCard title="Status">
+								<div className="flex flex-wrap items-center gap-g13 px-g21 py-g13">
+									{statusControl}
+								</div>
+							</SectionCard>
+						)}
+						<SectionCard title="Job details">
+							<div className="flex flex-wrap gap-g8 px-g21 py-g13">
+								<Button
+									type="button"
+									variant="outline"
+									className={btn}
+									onClick={() => setUpdating(true)}
+								>
+									<FileTextIcon aria-hidden /> Update from text or PDF
+								</Button>
+							</div>
+						</SectionCard>
+						<SectionCard title="Tailor">
+							<div className="grid gap-g13 px-g21 py-g13">
+								<p className="text-muted-foreground">
+									A resume, cover letter and screening answers for this job, each checked against
+									your profile.
+								</p>
+								<Button
+									type="button"
+									variant="outline"
+									className={`${btn} w-fit`}
+									onClick={() => setTailoring(true)}
+								>
+									<WandSparklesIcon aria-hidden /> Tailor
+								</Button>
+							</div>
+						</SectionCard>
+						<SectionCard title="Follow up">
+							<div className="flex flex-wrap gap-g8 px-g21 py-g13">
+								<Button
+									type="button"
+									variant="outline"
+									className={btn}
+									onClick={() => setPasting(true)}
+								>
+									<ClipboardPasteIcon aria-hidden /> Paste a thread
+								</Button>
+								<Button
+									type="button"
+									variant="outline"
+									className={btn}
+									onClick={() => {
+										setSeen((s) => new Set(s).add('activity'));
+										setParam('tab', 'activity');
+									}}
+								>
+									<NotebookPenIcon aria-hidden /> Log a call or email
+								</Button>
+							</div>
+						</SectionCard>
+						<Button
+							type="button"
+							variant="ghost"
+							className={`${btn} w-fit text-destructive`}
+							onClick={() => setDeleting(true)}
+						>
+							<Trash2Icon aria-hidden /> Delete job
+						</Button>
+					</aside>
+				</div>
+			)}
+		</article>
+	);
+}
+
+function Overview({
+	job,
+	revision,
+	onSaved,
+	offerFollowUp,
+}: {
+	job: JobDetail;
+	/** Changes when the job was updated from elsewhere, so the form shows the saved values. */
+	revision: number;
+	onSaved: () => Promise<void>;
+	offerFollowUp: boolean;
+}) {
+	return (
+		<>
+			{job.application && <ApplicationCard application={job.application} />}
+			{!offerFollowUp && <OfferLine job={job} onSaved={onSaved} />}
+			<OverviewForm key={revision} job={job} onSaved={onSaved} />
+			<NotesForm key={job.id} job={job} onSaved={onSaved} />
+			<RequirementLists key={`lists-${job.id}`} job={job} onSaved={onSaved} />
+		</>
+	);
+}
+
+/** Links to the job's offer, or (in the Offer status, with none yet) starts one. */
+function OfferLine({ job, onSaved }: { job: JobDetail; onSaved: () => Promise<void> }) {
+	const [adding, setAdding] = useState(false);
+	if (job.offerId !== null)
+		return (
+			<Link
+				to={job.status.isEnd ? '/offers?past=1' : '/offers'}
+				className="w-fit text-body underline underline-offset-4"
+			>
+				Offer details
+			</Link>
+		);
+	if (job.status.role !== 'offer') return null;
+	return (
+		<>
+			<Button
+				type="button"
+				variant="outline"
+				className="h-11 w-fit md:h-9"
+				onClick={() => setAdding(true)}
+			>
+				Add offer details
+			</Button>
+			{adding && (
+				<AddOfferDialog
+					job={{ id: job.id, label: `${job.title} at ${job.company.name}` }}
+					onClose={() => setAdding(false)}
+					onSaved={() => {
+						setAdding(false);
+						void onSaved();
+					}}
+				/>
+			)}
+		</>
+	);
+}
+
+/** Must-haves and nice-to-haves: each edit is saved straight away. */
+function RequirementLists({ job, onSaved }: { job: JobDetail; onSaved: () => Promise<void> }) {
+	const [error, setError] = useState(false);
+	// The lists as last edited here, so a second edit made before the first save lands builds on it.
+	const [lists, setLists] = useState({ mustHaves: job.mustHaves, niceToHaves: job.niceToHaves });
+	const pending = useRef(0);
+	const server = useRef(job);
+	server.current = job;
+	const fromServer = () =>
+		setLists({ mustHaves: server.current.mustHaves, niceToHaves: server.current.niceToHaves });
+	// Follow the server's lists once no save is in flight.
+	// biome-ignore lint/correctness/useExhaustiveDependencies: runs when the server's lists change
+	useEffect(() => {
+		if (pending.current === 0) fromServer();
+	}, [job.mustHaves, job.niceToHaves]);
+	async function save(key: 'mustHaves' | 'niceToHaves', items: string[]) {
+		setError(false);
+		setLists((l) => ({ ...l, [key]: items }));
+		pending.current += 1;
+		try {
+			try {
+				await api.send('PATCH', `/api/jobs/${job.id}`, { [key]: items });
+			} finally {
+				pending.current -= 1;
+			}
+			await onSaved();
+		} catch {
+			setError(true);
+			// Show what the server has, not the edit it refused.
+			if (pending.current === 0) fromServer();
+		}
+	}
+	return (
+		<div className="grid gap-g21 pt-g21">
+			<ListEditor
+				label="Must-haves"
+				noun="must-have"
+				items={lists.mustHaves}
+				onChange={(items) => save('mustHaves', items)}
+			/>
+			<ListEditor
+				label="Nice-to-haves"
+				noun="nice-to-have"
+				items={lists.niceToHaves}
+				onChange={(items) => save('niceToHaves', items)}
+			/>
+			{error && (
+				<span role="alert" className="text-body text-destructive">
+					Couldn't save the list.
+				</span>
+			)}
+		</div>
+	);
+}
+
+/** Free-form job notes: saved with the button, or when the field loses focus. */
+function NotesForm({ job, onSaved }: { job: JobDetail; onSaved: () => Promise<void> }) {
+	const [state, setState] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
+
+	const field = useRef<HTMLTextAreaElement>(null);
+	// What the server has. Blur and submit both save, and typing can continue during a save,
+	// so the loop below re-reads the field until it matches this.
+	const lastSaved = useRef(job.notes ?? '');
+	const saving = useRef(false);
+
+	// Follow the server's notes, but never over unsaved typing.
+	useEffect(() => {
+		const serverNotes = job.notes ?? '';
+		const el = field.current;
+		if (el && el.value.trim() === lastSaved.current && el.value.trim() !== serverNotes)
+			el.value = serverNotes;
+		lastSaved.current = serverNotes;
+	}, [job.notes]);
+
+	async function save() {
+		if (saving.current) return;
+		saving.current = true;
+		let sent = false;
+		try {
+			for (;;) {
+				// The field is gone when the panel moved to another job: nothing left to send.
+				if (!field.current) break;
+				const notes = field.current.value.trim();
+				if (notes === lastSaved.current) break;
+				setState('saving');
+				await api.send('PATCH', `/api/jobs/${job.id}`, { notes });
+				lastSaved.current = notes;
+				sent = true;
+			}
+			if (sent) {
+				await onSaved();
+				// Typed during the reload: not saved yet (the next blur sends it), so don't say saved.
+				const now = field.current?.value.trim();
+				setState(now === undefined || now === lastSaved.current ? 'saved' : 'idle');
+			}
+		} catch {
+			setState('error');
+		} finally {
+			saving.current = false;
+		}
+	}
+
+	return (
+		<form
+			onSubmit={(e) => {
+				e.preventDefault();
+				void save();
+			}}
+			onChange={() => setState('idle')}
+			className="grid gap-g8 border-t border-border pt-g21 mt-g21"
+		>
+			<Label htmlFor="jp-notes">Notes</Label>
+			<Textarea
+				id="jp-notes"
+				name="notes"
+				rows={5}
+				maxLength={10000}
+				defaultValue={job.notes ?? ''}
+				ref={field}
+				onBlur={() => void save()}
+			/>
+			<div className="flex items-center justify-end gap-g13">
+				{state === 'saved' && (
+					<span role="status" className="text-body text-muted-foreground">
+						Notes saved
+					</span>
+				)}
+				{state === 'error' && (
+					<span role="alert" className="text-body text-destructive">
+						Couldn't save the notes.
+					</span>
+				)}
+				<Button type="submit" variant="outline" className={btn}>
+					Save notes
+				</Button>
+			</div>
+		</form>
+	);
+}
+
+function OverviewForm({ job, onSaved }: { job: JobDetail; onSaved: () => Promise<void> }) {
+	const [state, setState] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
+
+	async function submit(e: React.FormEvent<HTMLFormElement>) {
+		e.preventDefault();
+		const f = new FormData(e.currentTarget);
+		const text = (k: string) => String(f.get(k) ?? '').trim();
+		const patch: Record<string, unknown> = {};
+		const put = (key: keyof JobPatch, value: unknown, before: unknown) => {
+			if (value !== before) patch[key] = value;
+		};
+		put('title', text('title'), job.title);
+		put('company', text('company'), job.company.name);
+		put('location', text('location'), job.location ?? '');
+		put('applyTarget', text('applyTarget'), job.applyTarget ?? '');
+		put('description', text('description'), job.description ?? '');
+		// The API can't clear these to null; an emptied field is left as it was.
+		if (text('workMode')) put('workMode', text('workMode'), job.workMode);
+		if (text('applyMethod')) put('applyMethod', text('applyMethod'), job.applyMethod);
+		if (text('sourceUrl')) put('sourceUrl', text('sourceUrl'), job.sourceUrl);
+		for (const k of ['salaryMin', 'salaryMax'] as const)
+			if (text(k)) put(k, Number(text(k)), job[k]);
+		if (Object.keys(patch).length === 0) return setState('saved');
+		setState('saving');
+		try {
+			await api.send('PATCH', `/api/jobs/${job.id}`, patch);
+			await onSaved();
+			setState('saved');
+		} catch {
+			setState('error');
+		}
+	}
+
+	return (
+		<form
+			key={job.id}
+			onSubmit={submit}
+			onChange={() => setState('idle')}
+			className="grid gap-g13 pt-g8"
+		>
+			<Field label="Title" id="jp-title" name="title" defaultValue={job.title} required />
+			<Field
+				label="Company"
+				id="jp-company"
+				name="company"
+				defaultValue={job.company.name}
+				required
+			/>
+			<Field
+				label="Location"
+				id="jp-location"
+				name="location"
+				defaultValue={job.location ?? ''}
+				maxLength={500}
+			/>
+			<div className="grid grid-cols-2 gap-g13">
+				<div className="grid gap-g8">
+					<Label htmlFor="jp-workMode">Work mode</Label>
+					<select
+						id="jp-workMode"
+						name="workMode"
+						className={selectCls}
+						defaultValue={job.workMode ?? ''}
+					>
+						<option value="">Not set</option>
+						<option value="remote">Remote</option>
+						<option value="hybrid">Hybrid</option>
+						<option value="onsite">On-site</option>
+					</select>
+				</div>
+				<div className="grid gap-g8">
+					<Label htmlFor="jp-applyMethod">How to apply</Label>
+					<select
+						id="jp-applyMethod"
+						name="applyMethod"
+						className={selectCls}
+						defaultValue={job.applyMethod ?? ''}
+					>
+						<option value="">Not set</option>
+						<option value="web">Web</option>
+						<option value="email">Email</option>
+						<option value="other">Other</option>
+					</select>
+				</div>
+			</div>
+			<div className="grid grid-cols-2 gap-g13">
+				<Field
+					label="Salary from"
+					id="jp-salaryMin"
+					name="salaryMin"
+					type="number"
+					min={0}
+					defaultValue={job.salaryMin ?? ''}
+				/>
+				<Field
+					label="Salary to"
+					id="jp-salaryMax"
+					name="salaryMax"
+					type="number"
+					min={0}
+					defaultValue={job.salaryMax ?? ''}
+				/>
+			</div>
+			<Field
+				label="Apply link or email"
+				id="jp-applyTarget"
+				name="applyTarget"
+				defaultValue={job.applyTarget ?? ''}
+				maxLength={500}
+			/>
+			<Field
+				label="Job post link"
+				id="jp-sourceUrl"
+				name="sourceUrl"
+				type="url"
+				defaultValue={job.sourceUrl ?? ''}
+			/>
+			<div className="grid gap-g8">
+				<Label htmlFor="jp-description">Description</Label>
+				<Textarea
+					id="jp-description"
+					name="description"
+					rows={6}
+					maxLength={50000}
+					defaultValue={job.description ?? ''}
+				/>
+			</div>
+			<div className="flex items-center justify-end gap-g13">
+				{state === 'saved' && (
+					<span role="status" className="text-body text-muted-foreground">
+						Saved
+					</span>
+				)}
+				{state === 'error' && (
+					<span role="alert" className="text-body text-destructive">
+						Couldn't save. Check links are full URLs.
+					</span>
+				)}
+				<Button type="submit" className={btn} disabled={state === 'saving'}>
+					Save
+				</Button>
+			</div>
+		</form>
+	);
+}

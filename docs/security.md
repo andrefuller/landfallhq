@@ -1,0 +1,11 @@
+[← Docs](README.md)
+
+# Security and privacy
+
+- The app port is published on `127.0.0.1` only. Reach it from other devices through Tailscale, never by opening the port.
+- Over Tailscale HTTPS, list the `https://<name>.ts.net` address in `ALLOWED_ORIGINS` (see [Open the app on your phone](phone.md)). On a machine reached only over Tailscale, such as an always-on PC, set `PUBLIC_ORIGIN=https://<name>.ts.net` instead, and add `ALLOWED_ORIGINS=http://localhost:8090` if you also use it locally. Cookies get `Secure` and responses get HSTS whenever the request came over https. Requests from any origin that isn't listed are rejected.
+- `LANDFALL_SECRET_KEY` encrypts saved secrets (API keys, Gmail access). On a Mac it can live in your **login Keychain** (service `landfallhq`), which is locked with your Mac password, so a copied disk or backup doesn't include a usable key even with FileVault off. Everywhere else it lives in `.env`, which a copied project folder includes, so keep `.env` private. Either way, keep a copy of the key in a password manager. **Don't regenerate it** once secrets are saved, or they become unreadable.
+- Limits: anyone logged in as you can read the key, and `docker inspect` shows it while the container runs. The rest of the database (jobs, contacts, DOL log) isn't encrypted; only disk encryption (FileVault, BitLocker or LUKS) covers that.
+- The single account is created once: in the browser on first run, with the one-time setup code from the app's log, or with `landfall user:create`. After that, setup is closed.
+- Text from outside (job postings, company details, pasted questions, threads, resumes) reaches AI prompts only inside `untrusted_*` tags. Any `<` that would start such a tag inside the text (open or close, any case or spacing) is replaced with `‹`, so the text can't close its wrapper. Job title and company name are wrapped with the posting.
+- The Content-Security-Policy allows only same-origin scripts and stylesheets. The one exception is that each HTML page gets a fresh random `style-src` nonce (sent in `<meta name="csp-nonce">`) so Radix's dialog scroll lock can add its single `<style>` tag. Any other inline `<style>` is blocked. API and asset responses carry no nonce.

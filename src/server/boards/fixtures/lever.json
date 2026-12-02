@@ -1,0 +1,36 @@
+[
+	{
+		"id": "a1",
+		"text": "Staff Engineer",
+		"categories": { "location": "Remote - US", "commitment": "Full-time", "team": "Eng" },
+		"workplaceType": "remote",
+		"hostedUrl": "https://jobs.lever.co/acme/a1",
+		"createdAt": 1760000000000,
+		"descriptionPlain": "Lead the platform team.",
+		"additionalPlain": "We offer great benefits.",
+		"salaryRange": {
+			"min": 210000,
+			"max": 250000,
+			"currency": "USD",
+			"interval": "per-year-salary"
+		}
+	},
+	{
+		"id": "a2",
+		"text": "Account Executive",
+		"categories": { "location": "Berlin" },
+		"workplaceType": "on-site",
+		"hostedUrl": "https://jobs.lever.co/acme/a2",
+		"createdAt": 1760100000000,
+		"descriptionPlain": "Sell things."
+	},
+	{
+		"id": "a3",
+		"text": "Recruiter",
+		"categories": {},
+		"workplaceType": "unspecified",
+		"hostedUrl": "https://jobs.lever.co/acme/a3",
+		"createdAt": 1760200000000,
+		"descriptionPlain": "Find people."
+	}
+]

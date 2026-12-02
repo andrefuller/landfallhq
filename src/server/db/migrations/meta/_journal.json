@@ -1,0 +1,412 @@
+{
+  "version": "7",
+  "dialect": "sqlite",
+  "entries": [
+    {
+      "idx": 0,
+      "version": "6",
+      "when": 1793858413520,
+      "tag": "0000_majestic_slipstream",
+      "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "6",
+      "when": 1793870353437,
+      "tag": "0001_same_stryfe",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1793870888267,
+      "tag": "0002_cynical_vector",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "6",
+      "when": 1793915827226,
+      "tag": "0003_supreme_hammerhead",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "6",
+      "when": 1793916234664,
+      "tag": "0004_vengeful_scalphunter",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "6",
+      "when": 1793917660488,
+      "tag": "0005_minor_dazzler",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "6",
+      "when": 1793918546191,
+      "tag": "0006_lovely_tana_nile",
+      "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "6",
+      "when": 1794175120280,
+      "tag": "0007_breezy_talon",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "6",
+      "when": 1794207321140,
+      "tag": "0008_long_violations",
+      "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "6",
+      "when": 1794223859220,
+      "tag": "0009_volatile_rogue",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "6",
+      "when": 1794228583529,
+      "tag": "0010_perpetual_gunslinger",
+      "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "6",
+      "when": 1794228584277,
+      "tag": "0011_premium_killraven",
+      "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "6",
+      "when": 1794243175359,
+      "tag": "0012_rare_moonstone",
+      "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "6",
+      "when": 1794247337342,
+      "tag": "0013_regular_human_fly",
+      "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "6",
+      "when": 1794274903770,
+      "tag": "0014_volatile_ezekiel",
+      "breakpoints": true
+    },
+    {
+      "idx": 15,
+      "version": "6",
+      "when": 1794275702254,
+      "tag": "0015_overconfident_tony_stark",
+      "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "6",
+      "when": 1794279214947,
+      "tag": "0016_lame_hellfire_club",
+      "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "6",
+      "when": 1794280151910,
+      "tag": "0017_shallow_oracle",
+      "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "6",
+      "when": 1794281698361,
+      "tag": "0018_cynical_vin_gonzales",
+      "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "6",
+      "when": 1794284174681,
+      "tag": "0019_sharp_midnight",
+      "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "6",
+      "when": 1794285175692,
+      "tag": "0020_modern_pestilence",
+      "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "6",
+      "when": 1794285743092,
+      "tag": "0021_famous_sunfire",
+      "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "6",
+      "when": 1794287856859,
+      "tag": "0022_stiff_purifiers",
+      "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "6",
+      "when": 1794303569775,
+      "tag": "0023_lush_omega_red",
+      "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "6",
+      "when": 1794304529995,
+      "tag": "0024_wild_franklin_richards",
+      "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "6",
+      "when": 1794328448014,
+      "tag": "0025_renumber_rounds",
+      "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "6",
+      "when": 1794333083621,
+      "tag": "0026_link_contact_companies",
+      "breakpoints": true
+    },
+    {
+      "idx": 27,
+      "version": "6",
+      "when": 1794349032058,
+      "tag": "0027_audit_start_sept_14",
+      "breakpoints": true
+    },
+    {
+      "idx": 28,
+      "version": "6",
+      "when": 1794359020199,
+      "tag": "0028_interview_reminders",
+      "breakpoints": true
+    },
+    {
+      "idx": 29,
+      "version": "6",
+      "when": 1794421291844,
+      "tag": "0029_watched_boards",
+      "breakpoints": true
+    },
+    {
+      "idx": 30,
+      "version": "6",
+      "when": 1794422295350,
+      "tag": "0030_match_workplace",
+      "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "6",
+      "when": 1794470518547,
+      "tag": "0031_calendar_fail_count",
+      "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "6",
+      "when": 1794508685670,
+      "tag": "0032_offers",
+      "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "6",
+      "when": 1794521292652,
+      "tag": "0033_email_handling",
+      "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "6",
+      "when": 1794535224412,
+      "tag": "0034_analytics",
+      "breakpoints": true
+    },
+    {
+      "idx": 35,
+      "version": "6",
+      "when": 1794558839430,
+      "tag": "0035_moments",
+      "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "6",
+      "when": 1794606460961,
+      "tag": "0036_outreach_not_job",
+      "breakpoints": true
+    },
+    {
+      "idx": 37,
+      "version": "6",
+      "when": 1794764845549,
+      "tag": "0037_m3a_unique_indexes",
+      "breakpoints": true
+    },
+    {
+      "idx": 38,
+      "version": "6",
+      "when": 1794829593780,
+      "tag": "0038_scheduler_finished_at",
+      "breakpoints": true
+    },
+    {
+      "idx": 39,
+      "version": "6",
+      "when": 1794830289588,
+      "tag": "0039_audit_ignored",
+      "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "6",
+      "when": 1794846346144,
+      "tag": "0040_company_logo_updated_at",
+      "breakpoints": true
+    },
+    {
+      "idx": 41,
+      "version": "6",
+      "when": 1794857064071,
+      "tag": "0041_interview_calendar_removed_at",
+      "breakpoints": true
+    },
+    {
+      "idx": 42,
+      "version": "6",
+      "when": 1794937287708,
+      "tag": "0042_company_doc_color",
+      "breakpoints": true
+    },
+    {
+      "idx": 43,
+      "version": "6",
+      "when": 1794939348794,
+      "tag": "0043_draft_resume_version",
+      "breakpoints": true
+    },
+    {
+      "idx": 44,
+      "version": "6",
+      "when": 1794943288138,
+      "tag": "0044_interview_asked_for",
+      "breakpoints": true
+    },
+    {
+      "idx": 45,
+      "version": "6",
+      "when": 1794948712342,
+      "tag": "0045_draft_sent_sync",
+      "breakpoints": true
+    },
+    {
+      "idx": 46,
+      "version": "6",
+      "when": 1794957890472,
+      "tag": "0046_calendar_ask",
+      "breakpoints": true
+    },
+    {
+      "idx": 47,
+      "version": "6",
+      "when": 1794986170088,
+      "tag": "0047_robust_paladin",
+      "breakpoints": true
+    },
+    {
+      "idx": 48,
+      "version": "6",
+      "when": 1795049970396,
+      "tag": "0048_dol_ws5_sections",
+      "breakpoints": true
+    },
+    {
+      "idx": 49,
+      "version": "6",
+      "when": 1795054602831,
+      "tag": "0049_dol_review_suggestions",
+      "breakpoints": true
+    },
+    {
+      "idx": 50,
+      "version": "6",
+      "when": 1795065332750,
+      "tag": "0050_dol_enabled",
+      "breakpoints": true
+    },
+    {
+      "idx": 51,
+      "version": "6",
+      "when": 1795074025060,
+      "tag": "0051_name_to_contact",
+      "breakpoints": true
+    },
+    {
+      "idx": 52,
+      "version": "6",
+      "when": 1796012459409,
+      "tag": "0052_dol_reported_work",
+      "breakpoints": true
+    },
+    {
+      "idx": 53,
+      "version": "6",
+      "when": 1796014785046,
+      "tag": "0053_dol_site_choices",
+      "breakpoints": true
+    },
+    {
+      "idx": 54,
+      "version": "6",
+      "when": 1796049165729,
+      "tag": "0054_mail_attachments",
+      "breakpoints": true
+    },
+    {
+      "idx": 55,
+      "version": "6",
+      "when": 1796053652987,
+      "tag": "0055_mail_gone",
+      "breakpoints": true
+    },
+    {
+      "idx": 56,
+      "version": "6",
+      "when": 1796084680083,
+      "tag": "0056_role_only_when_relevant",
+      "breakpoints": true
+    },
+    {
+      "idx": 57,
+      "version": "6",
+      "when": 1796225695116,
+      "tag": "0057_draft_guidance",
+      "breakpoints": true
+    }
+  ]
+}

@@ -1,0 +1,11 @@
+{
+	"extends": "./tsconfig.json",
+	"compilerOptions": {
+		"outDir": "dist",
+		"rootDir": "src",
+		"types": ["node"],
+		"jsx": "react-jsx"
+	},
+	"include": ["src/server", "src/shared", "src/resume"],
+	"exclude": ["**/*.test.ts", "src/server/test"]
+}

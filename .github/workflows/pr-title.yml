@@ -1,0 +1,23 @@
+name: pr-title
+
+# A squash merge takes the PR title as its commit title, and Release Please reads those titles to
+# pick the next version, so each title starts with a conventional type. See docs/operations.md.
+on:
+  pull_request:
+    types: [opened, edited, reopened, synchronize]
+
+permissions: {}
+
+jobs:
+  title:
+    runs-on: ubuntu-latest
+    steps:
+      - name: The title starts with a type, like "feat:" or "fix:"
+        env:
+          TITLE: ${{ github.event.pull_request.title }}
+        run: |
+          if printf '%s' "$TITLE" | grep -Eq '^(feat|fix|perf|revert|docs|refactor|test|build|ci|chore|style)(\([a-z0-9-]+\))?!?: [^ ]'; then
+            exit 0
+          fi
+          echo "::error::Start the PR title with a type and a colon, e.g. 'feat: …' or 'fix: …' (docs/operations.md, Releases)."
+          exit 1

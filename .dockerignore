@@ -1,0 +1,12 @@
+node_modules
+dist
+data
+.env
+.git
+.superpowers
+.playwright-mcp
+docs
+# The user guides ship with the app: Ask searches them.
+!docs/guide
+**/*.test.ts
+**/*.test.tsx

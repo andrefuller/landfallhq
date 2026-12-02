@@ -1,0 +1,23 @@
+[← Docs](../README.md)
+
+# Today
+
+The home page: what's on today, what's waiting, and, when DOL tracking is on, the DOL week at a glance.
+
+- Tap a row to open what it shows: an interview, task or waiting job opens the job in Pipeline; a task with only a person opens that contact; a match opens it on the Matches page.
+- Tick a due task's checkbox to mark it done. **Undo** shows for a few seconds.
+- A due task with no job or person has **Move to…** in its ⋯ menu.
+- **Waiting on a reply** lists jobs at Applied or Recruiter Screen quiet over 7 days, and Interviewing jobs quiet over 7 days with no round still to come. One quiet 21 days or more has **Withdraw**, which moves it to Withdrawn.
+- **How did it go?** lists rounds from earlier days (on open jobs) still waiting for an outcome.
+- Coming back to Today (say, after leaving the app open overnight) reloads it and checks what you sent from Gmail (see [Thank-yous and follow-ups](email.md)).
+
+<details>
+<summary><b>Finished rounds</b></summary>
+
+- A round that is over (end time passed, or marked Passed or Rejected) moves under **Earlier today**, greyed out.
+- It shows its outcome (or an **Outcome?** picker), "They asked for", and the thank-you status. **Draft thank-you** takes the place of Prep brief.
+- The Today tile still counts every round today.
+
+</details>
+
+Email cards on Today are covered in [Email](email.md); calendar questions in [Calendar](calendar.md).

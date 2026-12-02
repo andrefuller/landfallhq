@@ -1,0 +1,132 @@
+@import "tailwindcss";
+@import "@fontsource-variable/dm-sans";
+@import "@fontsource-variable/plus-jakarta-sans";
+@import "@fontsource-variable/jetbrains-mono";
+
+@custom-variant dark (&:where(.dark, .dark *));
+@custom-variant can-hover (@media (hover: hover));
+
+:root {
+	color-scheme: light;
+	--bg: #f7f8fa;
+	--panel: #ffffff;
+	--line: #e3e7ec;
+	--text: #0f172a;
+	--muted: #5b6676;
+	--accent: #0284c7;
+	/* The logo's flag (docs/brand/USAGE.md): deep sky on light, sky on dark. */
+	--brand-flag: #0284c7;
+	--accent-text: #ffffff;
+	--warn: #b45309;
+	--ok: #047857;
+	--radius: 0.8125rem;
+}
+.dark {
+	color-scheme: dark;
+	--bg: #0b0f14;
+	--panel: #111821;
+	--line: #1f2a36;
+	--text: #e5eaf0;
+	--muted: #8a96a6;
+	--accent: #38bdf8;
+	--brand-flag: #7dd3fc;
+	--accent-text: #06202c;
+	--warn: #f59e0b;
+	--ok: #34d399;
+}
+
+@theme inline {
+	--color-background: var(--bg);
+	--color-foreground: var(--text);
+	--color-card: var(--panel);
+	--color-card-foreground: var(--text);
+	--color-popover: var(--panel);
+	--color-popover-foreground: var(--text);
+	--color-primary: var(--accent);
+	--color-primary-foreground: var(--accent-text);
+	--color-secondary: var(--panel);
+	--color-secondary-foreground: var(--text);
+	--color-muted: var(--panel);
+	--color-muted-foreground: var(--muted);
+	--color-accent: var(--line);
+	--color-accent-foreground: var(--text);
+	--color-destructive: #f87171;
+	--color-border: var(--line);
+	--color-input: var(--line);
+	--color-ring: var(--accent);
+	--color-warn: var(--warn);
+	--color-ok: var(--ok);
+	/* Golden steps: 5 and 8 for controls, 13 (--radius) for cards, sheets and dialogs. */
+	--radius-sm: 0.3125rem;
+	--radius-md: 0.5rem;
+	--radius-lg: var(--radius);
+	--radius-xl: var(--radius);
+	--font-sans: "DM Sans Variable", system-ui, sans-serif;
+	--font-heading: "Plus Jakarta Sans Variable", system-ui, sans-serif;
+	--font-mono: "JetBrains Mono Variable", ui-monospace, monospace;
+}
+
+/*
+ * The golden-ratio scales: each step is the last × 1.618, rounded to the Fibonacci numbers.
+ * Spacing from an 8px base (g3 and g5 below it, for icon gaps and tight stacks); text from a
+ * 16px body, with a 13px half step for small text. Line heights sit on the spacing scale.
+ */
+@theme {
+	--spacing-g3: 0.1875rem;
+	--spacing-g5: 0.3125rem;
+	--spacing-g8: 0.5rem;
+	--spacing-g13: 0.8125rem;
+	--spacing-g21: 1.3125rem;
+	--spacing-g34: 2.125rem;
+	--spacing-g55: 3.4375rem;
+	--spacing-g89: 5.5625rem;
+
+	--text-small: 0.8125rem;
+	--text-small--line-height: 1.3125rem;
+	--text-body: 1rem;
+	--text-body--line-height: 1.625rem;
+	--text-sub: 1.625rem;
+	--text-sub--line-height: 2.125rem;
+	--text-heading: 2.625rem;
+	--text-heading--line-height: 3.4375rem;
+	--text-display: 4.25rem;
+	--text-display--line-height: 5.5625rem;
+}
+
+/* The import progress bar: a third-width bar sliding across, no percentage (the server reports no progress). */
+@theme {
+	--animate-indeterminate: indeterminate 1.6s ease-in-out infinite;
+	@keyframes indeterminate {
+		from {
+			transform: translateX(-100%);
+		}
+		to {
+			transform: translateX(300%);
+		}
+	}
+}
+
+/* A list row below the first screenful: not laid out or painted until it scrolls near, and held
+   at a guessed height until then (the browser remembers the real one once it has drawn it). */
+@utility below-fold {
+	content-visibility: auto;
+	contain-intrinsic-size: auto none auto 4.5rem;
+}
+
+@layer base {
+	* {
+		@apply border-border;
+	}
+	body {
+		@apply bg-background text-foreground font-sans antialiased;
+	}
+	h1,
+	h2,
+	h3 {
+		@apply font-heading;
+	}
+	:focus-visible {
+		outline: 2px solid var(--accent);
+		outline-offset: 2px;
+	}
+}

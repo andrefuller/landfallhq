@@ -1,0 +1,24 @@
+name: release-please
+
+# After each merge to main, Release Please reads the conventional commit titles since the last
+# release and keeps one release PR open that bumps package.json and CHANGELOG.md. Merging that PR
+# tags vX.Y.Z and publishes the GitHub Release. See docs/operations.md, "Releases".
+on:
+  push:
+    branches: [main]
+
+# Release Please acts with RELEASE_PLEASE_TOKEN (a fine-grained token, see docs/operations.md), not
+# this job's own token: GitHub doesn't run CI for a PR the job's token opens or updates, and main's
+# ruleset requires CI's check on every PR. A PR opened with the fine-grained token gets CI as usual.
+permissions:
+  contents: read
+
+jobs:
+  release-please:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: googleapis/release-please-action@45996ed1f6d02564a971a2fa1b5860e934307cf7 # v5.0.0
+        with:
+          token: ${{ secrets.RELEASE_PLEASE_TOKEN }}
+          config-file: release-please-config.json
+          manifest-file: .release-please-manifest.json

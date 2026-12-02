@@ -1,0 +1,47 @@
+/*
+ * Cover letter. Uses resume.css's page shell, fonts, print setup and letterhead (.resume-header:
+ * name left, contact right), so the letter and the resume look like one set.
+ */
+
+.cover-letter {
+	font-size: 1rem;
+	line-height: 1.6;
+	color: var(--resume-ink);
+}
+
+.cover-letter p {
+	margin: 0 0 1rem;
+}
+
+.cover-letter .cover-date {
+	margin-top: 0.4rem;
+	margin-bottom: 0.15rem;
+	color: var(--resume-ink-muted);
+}
+
+/* The recipient reads as the letter's heading. */
+.cover-letter .cover-to {
+	margin-bottom: 1.25rem;
+	font-weight: 600;
+	color: var(--resume-doc-accent, var(--resume-ink-strong));
+}
+
+.cover-letter .cover-paragraph {
+	margin-bottom: 0.9rem;
+}
+
+.cover-letter .cover-closing {
+	margin-top: 1.4rem;
+	margin-bottom: 0.25rem;
+}
+
+.cover-letter .cover-signoff {
+	font-weight: 600;
+	color: var(--resume-ink-strong);
+}
+
+@media print {
+	.cover-letter {
+		font-size: 11pt;
+	}
+}

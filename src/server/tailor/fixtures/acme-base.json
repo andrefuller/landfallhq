@@ -1,0 +1,164 @@
+{
+	"facts": [
+		{
+			"id": 1,
+			"kind": "role",
+			"company": "Acme",
+			"title": "Staff Engineer",
+			"startYear": 2021,
+			"isCurrent": true,
+			"base": true,
+			"basePosition": 0
+		},
+		{
+			"id": 2,
+			"kind": "role",
+			"company": "Initech",
+			"title": "Senior Engineer",
+			"startYear": 2017,
+			"endYear": 2020,
+			"base": true,
+			"basePosition": 1
+		},
+		{
+			"id": 10,
+			"kind": "bullet",
+			"parentId": 1,
+			"text": "Led the migration of 40 services to Kubernetes",
+			"base": true,
+			"basePosition": 0,
+			"source": "resume_pdf"
+		},
+		{
+			"id": 11,
+			"kind": "bullet",
+			"parentId": 1,
+			"text": "Cut AWS costs 30% across 12 services",
+			"base": true,
+			"basePosition": 1,
+			"source": "resume_pdf"
+		},
+		{
+			"id": 12,
+			"kind": "bullet",
+			"parentId": 1,
+			"text": "Mentored 6 engineers",
+			"base": true,
+			"basePosition": 2,
+			"source": "resume_pdf"
+		},
+		{
+			"id": 13,
+			"kind": "bullet",
+			"parentId": 1,
+			"text": "Built the billing API in TypeScript",
+			"base": true,
+			"basePosition": 3,
+			"source": "resume_pdf"
+		},
+		{
+			"id": 15,
+			"kind": "bullet",
+			"parentId": 1,
+			"text": "Organized the office book club",
+			"base": true,
+			"basePosition": 4,
+			"source": "resume_pdf"
+		},
+		{
+			"id": 14,
+			"kind": "bullet",
+			"parentId": 1,
+			"text": "Ran weekly architecture reviews for the platform team",
+			"source": "linkedin_export"
+		},
+		{
+			"id": 20,
+			"kind": "bullet",
+			"parentId": 2,
+			"text": "Shipped the React dashboard used by 300 customers",
+			"base": true,
+			"basePosition": 0,
+			"source": "resume_pdf"
+		},
+		{
+			"id": 21,
+			"kind": "bullet",
+			"parentId": 2,
+			"text": "Wrote the on-call runbook",
+			"base": true,
+			"basePosition": 1,
+			"source": "resume_pdf"
+		},
+		{
+			"id": 22,
+			"kind": "bullet",
+			"parentId": 2,
+			"text": "Introduced code review checklists",
+			"source": "manual"
+		},
+		{
+			"id": 30,
+			"kind": "skill",
+			"text": "TypeScript",
+			"groupLabel": "Languages",
+			"base": true,
+			"basePosition": 0
+		},
+		{
+			"id": 31,
+			"kind": "skill",
+			"text": "Go",
+			"groupLabel": "Languages",
+			"base": true,
+			"basePosition": 1
+		},
+		{
+			"id": 32,
+			"kind": "skill",
+			"text": "Python",
+			"groupLabel": "Languages",
+			"base": true,
+			"basePosition": 2
+		},
+		{
+			"id": 33,
+			"kind": "skill",
+			"text": "React",
+			"groupLabel": "Frameworks",
+			"base": true,
+			"basePosition": 3
+		},
+		{
+			"id": 34,
+			"kind": "skill",
+			"text": "Express",
+			"groupLabel": "Frameworks",
+			"base": true,
+			"basePosition": 4
+		},
+		{
+			"id": 35,
+			"kind": "skill",
+			"text": "Kubernetes",
+			"groupLabel": "Infrastructure",
+			"base": true,
+			"basePosition": 5
+		},
+		{
+			"id": 36,
+			"kind": "skill",
+			"text": "AWS",
+			"groupLabel": "Infrastructure",
+			"base": true,
+			"basePosition": 6
+		},
+		{ "id": 40, "kind": "headline", "text": "Platform Engineer", "base": true },
+		{
+			"id": 41,
+			"kind": "summary",
+			"text": "Platform engineer who builds reliable cloud services.",
+			"base": true
+		}
+	]
+}

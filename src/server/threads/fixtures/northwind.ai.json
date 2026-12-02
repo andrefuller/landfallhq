@@ -1,0 +1,36 @@
+{
+	"channel": "linkedin",
+	"direction": "inbound",
+	"contact": {
+		"name": "Jordan Lee",
+		"title": "Senior Talent Acquisition Sourcer",
+		"company": "Northwind Ads",
+		"bookingUrl": "https://booking.example/jordan-lee/30min"
+	},
+	"employer": { "name": "Northwind Ads" },
+	"agency": null,
+	"job": {
+		"title": "Staff Full Stack Engineer (frontend focus)",
+		"location": "Remote",
+		"workMode": "remote"
+	},
+	"recruiterClaims": [
+		"Grown to $2B in valuation and 1,200 people",
+		"Won an industry software award in 2026 and a best-use-of-AI award in 2025",
+		"Profitable, driving 35% YoY revenue growth",
+		"Remote-first; recognized as a best place to work"
+	],
+	"messages": [
+		{
+			"date": null,
+			"dateSource": "none",
+			"channel": "linkedin",
+			"direction": "inbound",
+			"kind": "message",
+			"summary": "Jordan Lee (Northwind Ads) reached out about a Staff Full Stack Engineer role with a frontend focus (Remote) on a new Product-Led Growth team and asked for a quick video call."
+		}
+	],
+	"nextStep": { "title": "Reply to Jordan / book a call", "dueDate": null },
+	"interview": null,
+	"rejection": false
+}

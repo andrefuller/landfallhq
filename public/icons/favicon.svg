@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256"><title>landfallhq</title>
+  <!-- Browser-tab icon: the small cut on a rounded navy tile, so it reads on light and dark tab bars. -->
+  <rect width="256" height="256" rx="56" fill="#0E1B2B"/>
+  <g transform="translate(26 24) scale(0.8)">
+    <path fill="#F1F5F9" d="M44.70 14h34V196h132.60V230H44.70z"/>
+    <path fill="#7DD3FC" d="M78.70 31h89.25l-29.75 29.75 29.75 29.75H78.70z"/>
+  </g>
+</svg>

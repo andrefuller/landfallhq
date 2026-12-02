@@ -1,0 +1,1 @@
+ALTER TABLE `dol_week` ADD `reported_work` integer DEFAULT false NOT NULL;
