@@ -1,0 +1,27 @@
+name: Feature request
+description: Suggest something landfallhq should do.
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        landfallhq is a single-user, self-hosted app, and its AI never sends mail or invents facts about you. Ideas that keep to that fit best. Issues are public, so leave out personal details.
+  - type: textarea
+    id: problem
+    attributes:
+      label: What you're trying to do
+      description: The task or situation, and what gets in the way today.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would help
+      description: How you picture it working. Rough is fine.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: What you do now instead
+      description: Any workaround you use, inside or outside the app.
