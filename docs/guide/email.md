@@ -54,7 +54,7 @@ The app reads company replies and recruiter outreach, and writes drafts. Connect
 <summary><b>Unmatched replies: attach a reply to its job</b></summary>
 
 - A company reply the mail check can't put on one job (it names no role, or the company has several) waits under **Unmatched** at the bottom of **Review**.
-- **Attach to job** puts it on the job you pick, open or closed: a rejection is often for a job you already closed. The AI then reads it like any reply. **Ignore** drops it.
+- **Attach to job** puts it on the job you pick, open or closed, since a rejection can be for a job you already closed. The AI then reads it like any reply. **Ignore** drops it.
 - Pasting the same email with **Paste a thread** (from a job's page, or the box at the top of every page) and saving it on a job does the same: the review says it's the email waiting in Unmatched, and saving takes it off the list.
 - **Not this job** on an email card sends that email back to Unmatched.
 
@@ -79,7 +79,7 @@ The app reads company replies and recruiter outreach, and writes drafts. Connect
 - Redraft replaces the draft in Gmail with the new version; the box says so. If you edited the draft (in Gmail, or with **Edit**), Redraft revises your wording with your notes instead of starting over. Opening the box checks Gmail: if you changed the draft there, it says so, and **Use Gmail's version** brings your wording into the app without redrafting (Gmail itself is only read).
 - To change the wording yourself, use **Open in Gmail**. A draft the facts check kept out of Gmail has **Edit** instead.
 - **Attach resume** uses the newest resume version that is approved, has a PDF and passes the facts check. A draft already in Gmail keeps your edits; only the PDF is added or removed.
-- Once sent, that version's PDF can't be made or uploaded again. The job's Activity notes **Sent resume vN** only when the email you sent really carried it, read from its attachments: a resume you removed before sending, or an email the app can't read (gone from Gmail, or marked **I sent it**), notes nothing and ticks no task. A different resume file is noted by its name.
+- Once sent, that version's PDF can't be made or uploaded again. The job's Activity notes **Sent resume vN** only when the email you sent actually carried it, read from its attachments: a resume you removed before sending, or an email the app can't read (gone from Gmail, or marked **I sent it**), notes nothing and ticks no task. A different resume file is noted by its name.
 
 </details>
 
@@ -107,7 +107,7 @@ A recruiter who writes first, by LinkedIn InMail or by email from an unknown add
 <details>
 <summary><b>What counts and what the AI reads</b></summary>
 
-- An InMail, or an email from an unknown sender that isn't bulk mail, no-reply or a hiring system, with recruiting words in the subject or first lines ("recruiting", "headhunter", "talent partner", "role at", "open to new"; or "opportunity", "hiring", "your profile", "your background" next to a job word like "role", "engineer" or "salary").
+- An InMail, or an email from an unknown sender that isn't bulk mail, no-reply or a hiring system, with recruiting words in the subject or first lines. Those words are "recruiting", "headhunter", "talent partner", "role at" and "open to new", or "opportunity", "hiring", "your profile" and "your background" next to a job word like "role", "engineer" or "salary".
 - Sequencing-tool mail (Gem, Outreach, HubSpot) still counts when its **subject** has a recruiter-only word.
 - The AI reads the subject and the first 2,000 characters. A field is kept only if quoted word for word, so Company can be empty.
 - Messages waiting for the AI (Ollama down, or an error) are read at the next mail check.
@@ -132,7 +132,7 @@ Mail passes a code filter first. Only what survives goes to AI: by default Claud
 
 - Drops newsletters, calendar notices, your own messages, and mail not from a known company, contact, hiring system or follow-up thread.
 - Drops no-reply senders, except at the domain of a company with an open job.
-- Knows Greenhouse, Lever, Workday, Ashby, SmartRecruiters, iCIMS, BambooHR, Workable, Jobvite, Teamtailor, Recruitee, Breezy, JazzHR, Taleo, SuccessFactors, Pinpoint, Dover and Larkspur. Their mail goes to the open job whose company it names.
+- Knows Greenhouse, Lever, Workday, Ashby, SmartRecruiters, iCIMS, BambooHR, Workable, Jobvite, Teamtailor, Recruitee, Breezy, JazzHR, Taleo, SuccessFactors, Pinpoint, Dover and Rippling. Their mail goes to the open job whose company it names.
 - Company websites on social, job-board or hosting sites (LinkedIn, Indeed, GitHub Pages and the like) never match mail by domain.
 - **Settings → Google → Background runs** shows live progress, and who the current message is from (never the subject or body).
 

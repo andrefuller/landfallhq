@@ -2,7 +2,14 @@
 
 # Google (Gmail and Calendar)
 
-What it does: turns job-alert emails into a daily ranked list (the Matches page, `/review`), lists recruiters who write to you first (LinkedIn InMail or email) for you to add as jobs, attaches company replies to jobs and contacts, writes follow-up and thank-you drafts into Gmail, shows a DOL audit of every week since September, and keeps interviews in Google Calendar.
+Connecting Google lets the app:
+
+- turn job-alert emails into a daily ranked list (the Matches page, `/review`)
+- list recruiters who write to you first (LinkedIn InMail or email), for you to add as jobs
+- attach company replies to jobs and contacts
+- write follow-up and thank-you drafts into Gmail
+- show a DOL audit of every week since your audit start date
+- keep interviews in Google Calendar
 
 ## Google setup (once)
 
@@ -14,7 +21,7 @@ Settings → Google walks through this too.
 4. On its [Audience](https://console.cloud.google.com/auth/audience) page, leave the app in **Testing**. Under **Test users**, click **Add users**, add your own Gmail address and **Save**. In Testing, Google ends the sign-in every 7 days; the app then shows a banner and **Reconnect Google** in Settings → Google signs you back in. (Publishing would avoid the weekly reconnect, but **Publish app** can stay greyed out for a personal client; Testing works the same apart from that.)
 5. On its [Clients](https://console.cloud.google.com/auth/clients) page, click **Create client**, choose Web application, and add this authorized redirect URI:
    - Using `http://localhost:8090` (the default): `http://localhost:8090/api/google/callback`
-   - With `PUBLIC_ORIGIN=https://<name>.ts.net`: `https://<name>.ts.net/api/google/callback`
+   - With `PUBLIC_ORIGIN=https://your_machine_name.your_tailnet.ts.net`: `https://your_machine_name.your_tailnet.ts.net/api/google/callback`
 
    Copy the client ID and secret from the dialog that follows.
 6. Paste the client ID and secret into Settings → Google, Save, then **Connect Google account**. Leave both access boxes ticked on Google's consent screen; with one unticked the app revokes what it got and says so.
@@ -23,7 +30,7 @@ The client secret and the tokens are stored as encrypted secrets, like the AI ke
 
 ## What it reads, changes and stores
 
-- **Reads (Gmail):** mail from your alert senders (default `jobalerts-noreply@linkedin.com`), inbox replies (not promotions or social), LinkedIn InMails (`inmail-hit-reply@linkedin.com`, even under Social), cold emails from unknown senders that use recruiting words, your sent mail, and, for the audit, mail since the audit start date. A code filter drops most of it before any AI sees it (see below).
+- **Reads (Gmail):** mail from your alert senders (default `jobalerts-noreply@linkedin.com`), inbox replies (not promotions or social), LinkedIn InMails (`inmail-hit-reply@linkedin.com`, even under Social), cold emails from unknown senders that use recruiting words, your sent mail, and, for the audit, mail since the audit start date. A code filter drops newsletters, calendar notices and mail from senders unrelated to your jobs before any AI sees it (see [Code filter before AI](guide/email.md#code-filter-before-ai)).
 - **Reads (Calendar):** events in the one calendar you choose (default `primary`).
 - **Changes in Gmail:** only two things. It archives alert emails it parsed, and it creates, edits and deletes the drafts it made itself (it remembers their ids). It never touches another draft or message.
 - **Changes in Calendar:** only events it created for your interviews. A recruiter's invite it linked to a round is followed (a move or delete there changes the round) but never edited or deleted by the app. Every request passes `sendUpdates=none`, so Calendar never emails or notifies anyone.
@@ -72,4 +79,4 @@ All jobs run inside the app, only while it is running:
 - Review's text search ignores case only for plain letters (A to Z), so `zürich` won't match `Zürich`.
 - A status you later redefine as an end doesn't dismiss existing drafts for jobs already in it (they are hidden from Today).
 - A Gmail draft you schedule to send asks "Sent or deleted?" until it goes out; if it goes out more than a day later, tap **I sent it**, or it counts as deleted.
-- The OAuth `state` is not bound to your session; fine for one user on a private app.
+- The `state` value in Google's sign-in flow (OAuth, the standard way an app asks for access to your account) isn't tied to your login session. That's acceptable for one user on a private app.

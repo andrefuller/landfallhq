@@ -93,6 +93,13 @@ Paste a recruiter thread (LinkedIn message or email) from the paste box or a con
 | `analytics_summary` (This week in words)       | Ollama  | The page's counts, rates and week dates only; never job titles, companies, people or mail                                                                                                                                                                           |
 | `ask` (Ask anything)                           | Claude  | Your question, the chat's earlier messages, and what the chat looks up for it: job titles, companies, statuses and dates, contact names and roles, rounds with their people and "They asked for", tasks, job descriptions, prep briefs (which quote your profile stories), DOL entries and offer numbers, and a job's tailored resume and cover letter only when the AI judges the question is about them. Email addresses, phone numbers and links are removed, even from notes. Never email or contact details. |
 
-Other tasks send their content to their provider: your first name from **Profile → Contact details** (so a letter, brief or draft is written for you; without one they say "the applicant"), resume text, pasted job pages, company homepage text, the profile facts used for the fit score, recruiter threads and prep-brief inputs. Change any of them in **Settings → AI**.
+Other tasks send their content to their provider:
+
+- your first name from **Profile → Contact details**, so a letter, brief or draft is written for you (without one, they say "the applicant")
+- resume text, pasted job pages and company homepage text
+- the profile facts used for the fit score
+- recruiter threads and prep-brief inputs
+
+Change any of them in **Settings → AI**.
 
 A follow-up draft must pass the same fact check as the rest of the app (a technology in the job title, such as Rust in "Senior Rust Engineer", still has to be on your profile). A blocked draft never reaches Gmail; you can write it yourself.

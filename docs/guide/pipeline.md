@@ -2,7 +2,7 @@
 
 # Pipeline, jobs and contacts
 
-The pipeline is the list of every job you track, grouped by status. Each job opens as its own page: on the left, this job's emails waiting for your OK (**From your email**) above its tabs (Overview, People, Activity, Interviews, Tasks); on the right what to do next: status, **Tailor**, **Paste a thread** and **Log a call or email**. On a narrower screen the two stack, the job first, and the status moves up under the job title. **← Pipeline** goes back to the list.
+The pipeline is the list of every job you track, grouped by status. Each job opens as its own page. On the left are the job's emails waiting for your OK (**From your email**), above its tabs: Overview, People, Activity, Interviews and Tasks. On the right is what to do next: status, **Tailor**, **Paste a thread** and **Log a call or email**. On a narrower screen the two stack, the job first, and the status moves up under the job title. **← Pipeline** goes back to the list.
 
 - Jobs are sorted by last real contact, most recent first: the latest logged call, email, message or meeting (not a note), the application date, or an interview that has happened. With none, the job counts from the day it was added. Today's quiet list uses the same rule.
 - Jobs in end statuses (Rejected, Withdrawn, Accepted) are hidden until you turn on **Show closed (n)**.
@@ -44,7 +44,7 @@ The pipeline is the list of every job you track, grouped by status. Each job ope
 - A scanned PDF with no text can't be read; paste the text instead.
 - Saving merges with the job as it is at that moment.
 - In the paste box, when a pasted posting matches a job you track, **Update this job** sits beside **Open existing** and opens that job with the dialog already reading what you pasted.
-- A pasted thread that names a company you track but no role (a rejection often doesn't) goes on that company's only job, or the review asks **Which job is this about?** when there are several. Calls and emails are never saved on no job and no contact.
+- A pasted thread that names a company you track but no role (a rejection may not name one) goes on that company's only job, or the review asks **Which job is this about?** when there are several. Calls and emails are never saved on no job and no contact.
 
 </details>
 

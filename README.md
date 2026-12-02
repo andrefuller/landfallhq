@@ -7,7 +7,7 @@
 
 <p align="center">
   <b>A self-hosted, single-user job search HQ.</b><br>
-  Find roles, tailor applications, track every recruiter and interview, and optionally keep the NY DOL work search log, with AI that never invents anything about you.
+  Find roles, tailor applications, track every recruiter and interview, and optionally keep the New York State Department of Labor (NY DOL) work search log, with AI that never invents anything about you.
 </p>
 
 <p align="center">
@@ -33,16 +33,16 @@
 
 ## Features
 
-- **Today** — one page for the day: interviews and tasks, what happened earlier, outcomes to record, and jobs gone quiet.
-- **Pipeline** — every job by status, with contacts, logged calls and emails, interview rounds and tasks.
-- **Matches** — job alert emails and watched Greenhouse, Lever and Ashby boards, ranked by a quick fit score. Swipe to save or dismiss.
-- **Email** — company replies are matched to jobs. The app does the safe changes and asks before the rest, each with Undo. Follow-up and thank-you drafts go into Gmail. **The app never sends mail.**
-- **Calendar** — rounds go to Google Calendar, and the app follows the recruiter's invite when they move or cancel it.
-- **Tailoring** — a resume, cover letter and screening answers for each job. A code check ties every claim to a fact on your profile, nothing counts until you approve it, and approved versions print as PDFs.
-- **NY DOL log (optional)** — off on a new install; turn it on in Settings → DOL. The weekly work search record fills from what you confirm and exports the official WS5 form. A back-scan audits past weeks.
-- **Offers and Analytics** — compare offers side by side, and see your response rates and DOL weeks in numbers.
-- **Ask** — ask about your search in plain words; answers come from your data, with links, and every number is checked.
-- **Phone** — install it to the home screen over Tailscale, get reminders through your own ntfy, and share jobs from Safari.
+- **Today**: one page for the day: interviews and tasks, what happened earlier, outcomes to record, and jobs gone quiet.
+- **Pipeline**: every job by status, with contacts, logged calls and emails, interview rounds and tasks.
+- **Matches**: job alert emails and watched Greenhouse, Lever and Ashby boards, ranked by a quick fit score. Swipe to save or dismiss.
+- **Email**: company replies are matched to jobs. The app does the safe changes and asks before the rest, each with Undo. Follow-up and thank-you drafts go into Gmail. **The app never sends mail.**
+- **Calendar**: rounds go to Google Calendar, and the app follows the recruiter's invite when they move or cancel it.
+- **Tailoring**: a resume, cover letter and screening answers for each job. A code check ties every claim to a fact on your profile, nothing counts until you approve it, and approved versions print as PDFs.
+- **NY DOL log (optional)**: off on a new install; turn it on in Settings → DOL. The weekly work search record fills from what you confirm and exports the official WS5, the weekly work search record form. A back-scan audits past weeks.
+- **Offers and Analytics**: compare offers side by side, and see your response rates and DOL weeks in numbers.
+- **Ask**: ask about your search in plain words; answers come from your data, with links, and every number is checked.
+- **Phone**: install it to the home screen over Tailscale, get reminders through your own ntfy, and share jobs from Safari.
 
 <details>
 <summary><b>More screenshots</b></summary>
@@ -80,10 +80,10 @@ flowchart LR
 ```
 
 1. **Everything runs on your machine.** It is one Node app with a SQLite file in Docker, published only on `127.0.0.1`. Your phone reaches it over Tailscale.
-2. **Code first, AI second.** A filter drops most mail before any AI sees it. Each AI task has its own provider, and Settings shows where each task's data goes.
+2. **Code first, AI second.** A code filter drops newsletters, calendar notices and mail from senders unrelated to your jobs before any AI sees it. Each AI task has its own provider, and Settings shows where each task's data goes.
 3. **AI proposes; code checks; you decide.** AI text must cite your profile facts, and a code check removes anything it can't trace. Status changes, DOL entries and applications wait for you.
 
-## Quick start
+## Install and run
 
 Requires [Docker](https://docs.docker.com/get-started/get-docker/) with Compose, and Git. These steps work on Linux and Windows (PowerShell or cmd); Mac users see below.
 
@@ -119,11 +119,11 @@ Requires [Docker](https://docs.docker.com/get-started/get-docker/) with Compose,
    docker compose logs app
    ```
 
-   Look for the line `landfallhq: no account yet. Open http://localhost:8090/login and enter setup code XXXX-XXXX`. If the line isn't there yet, wait a few seconds and run it again; if there are several, use the last one.
+   Look for the line `landfallhq: no account yet. Open http://localhost:8090/login and enter setup code ABCD-2345`. If the line isn't there yet, wait a few seconds and run it again; if there are several, use the last one.
 
 6. Open <http://localhost:8090>, fill in the "Create your account" form with that setup code, then go to **Pipeline → Add job** and add your first job.
 
-**On a Mac**, you can keep the key in the Keychain instead of `.env`: leave `LANDFALL_SECRET_KEY` empty, run `scripts/key init` once, and use `pnpm dc` in place of `docker compose` for every command, including `logs app` (`pnpm dc` is `docker compose` with the key). See [Install and run](docs/install.md#on-a-mac-keep-the-key-in-the-keychain).
+**On a Mac**, you can keep the key in the Keychain instead of `.env`. Leave `LANDFALL_SECRET_KEY` empty and run `scripts/key init` once. Then use `pnpm dc`, which is `docker compose` with the key, in place of `docker compose` for every command, including `logs app`. See [Install and run](docs/install.md#on-a-mac-keep-the-key-in-the-keychain).
 
 Add AI keys in **Settings → AI**. Tracking, contacts and the DOL log work without one. See [Install and run](docs/install.md) for the details.
 

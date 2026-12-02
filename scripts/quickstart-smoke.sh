@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Runs the README quickstart (Linux path) end to end in CI: key, backup folder, compose up, setup
 # code from the log, create the account and a job over HTTP, run a backup. Keep it in step with the
-# README's "Quick start". It skips the clone (CI has the checkout) and the browser (curl instead).
+# README's "Install and run". It skips the clone (CI has the checkout) and the browser (curl instead).
 # Never prints the encryption key. Run from the repo root.
 set -euo pipefail
 

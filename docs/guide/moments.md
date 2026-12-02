@@ -24,7 +24,7 @@ After Landfall, every item starts unticked so you decide what to do and when (ot
 <summary><b>More detail on each moment</b></summary>
 
 - **Offer:** plays once per move to Offer on each device. Moving a job out of Offer and back plays it again.
-- **Cleared queue:** only when no new matches and nothing in Look at later remain, with no search on. Counts use the DOL time zone's day. Coming back later that day shows the finished tally without the animation. A morning that starts empty just says "No new matches."
+- **Cleared queue:** only when no new matches and nothing in Look at later remain, with no search on. Counts use the DOL time zone's day. Coming back later that day shows the finished tally without the animation. A morning that starts empty says "No new matches."
 - **DOL week:** on the DOL page a strip shows the last 7 weeks of the search (a missed week is a dashed square) and "{n} weeks in a row." If the week drops below the requirement (a deleted entry) and is met again, it plays again.
 - **Landfall:** plays once per accepted job on each device; opened again it shows the finished scene. Only from the status menu in Pipeline.
 
