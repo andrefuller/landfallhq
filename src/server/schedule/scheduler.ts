@@ -186,6 +186,9 @@ export function createScheduler(deps: {
 		} catch (e) {
 			// The message only: never the error object, which could carry request or mail data.
 			const message = (e instanceof Error ? e.message : String(e)).slice(0, ERROR_MAX);
+			// Also in the server log, so a failing nightly backup shows in `docker compose logs`.
+			// A RetrySoon tries again next minute; logging each one would flood the log.
+			if (!(e instanceof RetrySoon)) console.error(`landfallhq: ${job.name} failed: ${message}`);
 			record(
 				job.name,
 				{ lastOutcome: 'error', lastCounts: {}, lastError: message },

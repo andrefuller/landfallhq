@@ -234,6 +234,25 @@ describe('scheduler', () => {
 		});
 	});
 
+	it('logs a failed job to the server log, but not a RetrySoon', async () => {
+		const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+		try {
+			const a = job('backup', async () => {
+				throw new Error("EACCES: permission denied, open '/backups/x.tgz'");
+			});
+			const b = job('notify', async () => {
+				throw new RetrySoon('ntfy unreachable');
+			});
+			const { s } = setup([a, b]);
+			await s.tick();
+			expect(log.mock.calls).toEqual([
+				["landfallhq: backup failed: EACCES: permission denied, open '/backups/x.tgz'"],
+			]);
+		} finally {
+			log.mockRestore();
+		}
+	});
+
 	it('runs a job once at a time, across ticks and runNow', async () => {
 		let active = 0;
 		let most = 0;
