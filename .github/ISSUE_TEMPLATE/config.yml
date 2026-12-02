@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Report a security problem
+    url: https://github.com/andrefuller/landfallhq/security/advisories/new
+    about: Report it privately, not in a public issue.
+  - name: Read the docs
+    url: https://github.com/andrefuller/landfallhq/blob/main/docs/README.md
+    about: Setup, each part of the app, backups and security.

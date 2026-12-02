@@ -1,0 +1,63 @@
+name: Bug report
+description: Something in landfallhq doesn't work as described in the docs.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting. Issues are public, and landfallhq holds your job search, so **remove names, email addresses, companies, phone numbers and keys** from everything you paste below.
+
+        Found a security problem? Don't open an issue: report it privately from the [Security tab](https://github.com/andrefuller/landfallhq/security/advisories/new).
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: Settings → General shows it, and so does the first line of `docker compose logs app`.
+      placeholder: 0.16.1 (5d22da0)
+    validations:
+      required: true
+  - type: dropdown
+    id: setup
+    attributes:
+      label: How you run it
+      options:
+        - Docker Compose on Linux
+        - Docker Compose on Windows
+        - Docker Compose on a Mac (pnpm dc)
+        - From source (pnpm dev)
+    validations:
+      required: true
+  - type: checkboxes
+    id: addons
+    attributes:
+      label: Add-ons in use
+      options:
+        - label: Tailscale (phone access)
+        - label: Google (Gmail and Calendar)
+        - label: Gotenberg (PDFs)
+        - label: ntfy (notifications)
+        - label: Ollama
+        - label: NY DOL log
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened
+      description: What you saw, and what you expected instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open Pipeline
+        2. Click Add job
+        3. …
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Log lines
+      description: The relevant lines from `docker compose logs app`, with personal details removed.
+      render: text
