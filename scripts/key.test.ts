@@ -58,6 +58,30 @@ describe('scripts/key', { timeout: 15_000 }, () => {
 		expect(r.stdout).toBe('from-env');
 	});
 
+	it('run: falls back to the key in .env when the keychain has none (Linux, WSL)', () => {
+		const s = sandbox();
+		writeFileSync(join(s.dir, '.env'), `PUBLIC_ORIGIN=x\nLANDFALL_SECRET_KEY=${KEY}\n`);
+		const r = s.run(['run', 'sh', '-c', 'printf %s "$LANDFALL_SECRET_KEY"']);
+		expect(r.status).toBe(0);
+		expect(r.stdout).toBe(KEY);
+	});
+
+	it('run: the keychain key wins over .env', () => {
+		const s = sandbox();
+		writeFileSync(s.store, KEY);
+		writeFileSync(join(s.dir, '.env'), 'LANDFALL_SECRET_KEY=from-dotenv\n');
+		const r = s.run(['run', 'sh', '-c', 'printf %s "$LANDFALL_SECRET_KEY"']);
+		expect(r.stdout).toBe(KEY);
+	});
+
+	it('run: missing key (empty in .env too) → exit 1 telling you to run init', () => {
+		const s = sandbox();
+		writeFileSync(join(s.dir, '.env'), 'LANDFALL_SECRET_KEY=\n');
+		const r = s.run(['run', 'true']);
+		expect(r.status).toBe(1);
+		expect(r.stderr).toMatch(/scripts\/key init/);
+	});
+
 	it('run: missing key → exit 1 telling you to run init', () => {
 		const r = sandbox().run(['run', 'true']);
 		expect(r.status).toBe(1);

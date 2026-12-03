@@ -2,11 +2,11 @@
 
 # Development
 
-Requires Node 24+ and pnpm.
+Requires Node 24+ and pnpm. `scripts/key run`, which `pnpm dev` and `pnpm dc` use, takes the encryption key from the macOS Keychain, or from `.env` when the Keychain has none. On Linux or WSL, skip `scripts/key init` and paste a key after `LANDFALL_SECRET_KEY=` in `.env` instead.
 
 ```sh
 pnpm install
-cp .env.example .env && scripts/key init
+cp .env.example .env && scripts/key init   # Mac only
 scripts/key run pnpm exec tsx --env-file=.env src/server/cli.ts user:create --username your_username
 pnpm dev                          # API on :8090, app on http://localhost:5173
 ```
