@@ -2,6 +2,13 @@
 
 Versions up to 0.16.1 were developed in a private repository, so their entries have no pull request or commit links.
 
+## [0.16.2](https://github.com/andrefuller/landfallhq/compare/v0.16.1...v0.16.2) (2026-12-03)
+
+
+### Fixes
+
+* scripts/key run falls back to the key in .env ([#5](https://github.com/andrefuller/landfallhq/issues/5)) ([038ae04](https://github.com/andrefuller/landfallhq/commit/038ae046dce802803b40d9fafc1b459ae4c8d1f3))
+
 ## 0.16.1 (2026-12-02)
 
 
