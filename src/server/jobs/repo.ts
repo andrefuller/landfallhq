@@ -401,7 +401,10 @@ export function listJobs(db: Db, now: number, only?: number): JobListItem[] {
 	for (const e of db
 		.select({ jobId: jobStatusEvent.jobId, at: sql<number>`max(${jobStatusEvent.at})` })
 		.from(jobStatusEvent)
-		.innerJoin(job, and(eq(job.id, jobStatusEvent.jobId), eq(job.statusId, jobStatusEvent.toStatusId)))
+		.innerJoin(
+			job,
+			and(eq(job.id, jobStatusEvent.jobId), eq(job.statusId, jobStatusEvent.toStatusId)),
+		)
 		.innerJoin(status, eq(status.id, job.statusId))
 		.where(and(eq(status.isEnd, true), onlyJob(jobStatusEvent.jobId, only)))
 		.groupBy(jobStatusEvent.jobId)

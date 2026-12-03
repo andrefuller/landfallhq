@@ -309,7 +309,9 @@ describe('Settings: statuses', () => {
 		const region = await screen.findByRole('region', { name: 'Pipeline statuses' });
 		const select = await within(region).findByLabelText('Closed jobs show');
 		expect(select).toHaveValue('last_contact');
-		expect(within(select).getByRole('option', { name: 'Days quiet (since last contact)' })).toBeInTheDocument();
+		expect(
+			within(select).getByRole('option', { name: 'Days quiet (since last contact)' }),
+		).toBeInTheDocument();
 		expect(within(select).getByRole('option', { name: 'Days since closed' })).toBeInTheDocument();
 		await userEvent.selectOptions(select, 'Nothing');
 		await vi.waitFor(() =>

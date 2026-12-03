@@ -805,7 +805,13 @@ describe('migration 0058: the built-in Ghosted status', () => {
 	const rows = (db: ReturnType<typeof openDb>) =>
 		db.$client
 			.prepare('select id, label, role, position, is_end from status order by position')
-			.all() as { id: number; label: string; role: string | null; position: number; is_end: number }[];
+			.all() as {
+			id: number;
+			label: string;
+			role: string | null;
+			position: number;
+			is_end: number;
+		}[];
 
 	it('adds Ghosted right after Withdrawn, moving later statuses down', () => {
 		const db = upgrade(
@@ -835,7 +841,13 @@ describe('migration 0058: the built-in Ghosted status', () => {
 				values (1, 1, 'Engineer', 9, 1, 1, 1);`);
 		const r = rows(db);
 		expect(r).toHaveLength(9);
-		expect(r.at(-1)).toEqual({ id: 9, label: ' ghosted ', role: 'ghosted', position: 8, is_end: 1 });
+		expect(r.at(-1)).toEqual({
+			id: 9,
+			label: ' ghosted ',
+			role: 'ghosted',
+			position: 8,
+			is_end: 1,
+		});
 		expect(db.$client.prepare('select status_id from job where id = 1').get()).toEqual({
 			status_id: 9,
 		});
