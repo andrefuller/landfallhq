@@ -2,6 +2,13 @@
 
 Versions up to 0.16.1 were developed in a private repository, so their entries have no pull request or commit links.
 
+## [0.16.3](https://github.com/andrefuller/landfallhq/compare/v0.16.2...v0.16.3) (2026-12-03)
+
+
+### Fixes
+
+* **deps:** bump the production-dependencies group with 4 updates ([#8](https://github.com/andrefuller/landfallhq/issues/8)) ([66abe83](https://github.com/andrefuller/landfallhq/commit/66abe833d7ede565a8742fd6020807703ee941c1))
+
 ## [0.16.2](https://github.com/andrefuller/landfallhq/compare/v0.16.1...v0.16.2) (2026-12-03)
 
 
