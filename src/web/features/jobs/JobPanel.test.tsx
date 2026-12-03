@@ -54,6 +54,7 @@ function detail(status: StatusRow = applied): JobDetail {
 		people: [],
 		lastContact: '2026-01-01',
 		daysQuiet: 0,
+		closedOn: null,
 		history: [],
 		contacts: [],
 		interactions: [],

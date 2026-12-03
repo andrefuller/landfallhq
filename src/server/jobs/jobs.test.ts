@@ -1,6 +1,7 @@
 import { eq } from 'drizzle-orm';
 import { describe, expect, it } from 'vitest';
 import type { JobDeletion } from '../../shared/api.js';
+import { dateIn } from '../../shared/dates.js';
 import { createApp } from '../app.js';
 import { createLoginLimiter } from '../auth/rate-limit.js';
 import { createUser } from '../auth/users.js';
@@ -211,6 +212,39 @@ describe('jobs', () => {
 		});
 		expect(res.status).toBe(409);
 		expect(await res.json()).toEqual({ error: 'use_applied_flow' });
+	});
+
+	it('list gives a closed job the day it moved into its end status, and an open one none', async () => {
+		const { db, send, mk, setNow, now } = await setup();
+		const day = (ms: number) => dateIn(new Date(ms).toISOString(), 'America/New_York');
+		const move = (id: number, role: string) =>
+			send('POST', `/api/jobs/${id}/status`, { statusId: statusByRole(db, role).id });
+		const open = await mk('Acme', 'Open');
+		const rejected = await mk('Globex', 'Rejected once');
+		const reclosed = await mk('Initech', 'Closed twice');
+		const start = now();
+		setNow(start + DAY);
+		expect((await move(rejected.id, 'rejected')).status).toBe(200);
+		expect((await move(reclosed.id, 'rejected')).status).toBe(200);
+		setNow(start + 2 * DAY);
+		expect((await move(reclosed.id, 'interviewing')).status).toBe(200);
+		setNow(start + 5 * DAY);
+		expect((await move(reclosed.id, 'ghosted')).status).toBe(200);
+		// Added straight into an end status: no move recorded, so its last change counts.
+		const direct = await mk('Umbrella', 'Never moved');
+		db.update(job)
+			.set({ statusId: statusByRole(db, 'ghosted').id, updatedAt: start + 3 * DAY })
+			.where(eq(job.id, direct.id))
+			.run();
+		setNow(start + 9 * DAY);
+		const { jobs } = (await (await send('GET', '/api/jobs')).json()) as {
+			jobs: { id: number; closedOn: string | null }[];
+		};
+		const closedOn = (id: number) => jobs.find((j) => j.id === id)?.closedOn;
+		expect(closedOn(open.id)).toBeNull();
+		expect(closedOn(rejected.id)).toBe(day(start + DAY));
+		expect(closedOn(reclosed.id)).toBe(day(start + 5 * DAY));
+		expect(closedOn(direct.id)).toBe(day(start + 3 * DAY));
 	});
 
 	it('list returns daysQuiet from lastActivityAt', async () => {

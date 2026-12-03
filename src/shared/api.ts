@@ -337,6 +337,11 @@ export type JobListItem = JobRow & {
 	lastContact: string;
 	/** Days since `lastContact`. */
 	daysQuiet: number;
+	/**
+	 * A closed job's closing day (YYYY-MM-DD, their time zone): its latest move into the end status
+	 * it is in, else its last change. Null while the job is open.
+	 */
+	closedOn: string | null;
 };
 
 export const ws5Method = z.enum(WS5_METHODS);
