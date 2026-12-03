@@ -10,6 +10,7 @@ import {
 } from '../../shared/api.js';
 import { dateIn, daysBetween, todayIn } from '../../shared/dates.js';
 import { OPEN_DRAFT_STATES } from '../../shared/drafts.js';
+import { withoutUndone } from '../analytics/jobs.js';
 import { logoUrl } from '../companies/logo.js';
 import type { Db } from '../db/client.js';
 import {
@@ -396,20 +397,36 @@ export function listJobs(db: Db, now: number, only?: number): JobListItem[] {
 	}
 	const tz = readSettings(db).dol.timeZone;
 	const lastContact = lastContacts(db, now, tz, only);
-	// A closed job's latest move into the end status it is in now.
-	const closedAt = new Map<number, number>();
+	// A closed job's latest move into the end status it is in now. An undone move doesn't count:
+	// a slip off Rejected and its Undo leave the day it was rejected.
+	const moves = new Map<
+		number,
+		{ from: number | null; to: number; at: number; reason: string }[]
+	>();
 	for (const e of db
-		.select({ jobId: jobStatusEvent.jobId, at: sql<number>`max(${jobStatusEvent.at})` })
+		.select({
+			jobId: jobStatusEvent.jobId,
+			from: jobStatusEvent.fromStatusId,
+			to: jobStatusEvent.toStatusId,
+			at: jobStatusEvent.at,
+			reason: jobStatusEvent.reason,
+		})
 		.from(jobStatusEvent)
-		.innerJoin(
-			job,
-			and(eq(job.id, jobStatusEvent.jobId), eq(job.statusId, jobStatusEvent.toStatusId)),
-		)
+		.innerJoin(job, eq(job.id, jobStatusEvent.jobId))
 		.innerJoin(status, eq(status.id, job.statusId))
 		.where(and(eq(status.isEnd, true), onlyJob(jobStatusEvent.jobId, only)))
-		.groupBy(jobStatusEvent.jobId)
-		.all())
-		closedAt.set(e.jobId, e.at);
+		.orderBy(asc(jobStatusEvent.at), asc(jobStatusEvent.id))
+		.all()) {
+		const list = moves.get(e.jobId) ?? [];
+		list.push(e);
+		moves.set(e.jobId, list);
+	}
+	const closedAt = new Map<number, number>();
+	for (const r of rows) {
+		const into = withoutUndone(moves.get(r.job.id) ?? []).filter((m) => m.to === r.job.statusId);
+		const last = into[into.length - 1];
+		if (last) closedAt.set(r.job.id, last.at);
+	}
 	const today = todayIn(tz, new Date(now));
 	const factIds = currentFactIds(db);
 	const items = rows.map((r) => {

@@ -24,7 +24,7 @@ import {
 import { insertFact } from '../profile/repo.js';
 import { createSecretStore } from '../secrets.js';
 import { keyA, tempDb } from '../test/helpers.js';
-import { statusByRole } from './repo.js';
+import { setStatus, statusByRole } from './repo.js';
 
 const ORIGIN = 'http://localhost:8090';
 const DAY = 86_400_000;
@@ -245,6 +245,23 @@ describe('jobs', () => {
 		expect(closedOn(rejected.id)).toBe(day(start + DAY));
 		expect(closedOn(reclosed.id)).toBe(day(start + 5 * DAY));
 		expect(closedOn(direct.id)).toBe(day(start + 3 * DAY));
+	});
+
+	it('an undone move leaves a closed job its first closing day', async () => {
+		const { db, send, mk, setNow, now } = await setup();
+		const day = (ms: number) => dateIn(new Date(ms).toISOString(), 'America/New_York');
+		const j = await mk('Globex', 'Rejected, then a slip');
+		const start = now();
+		setNow(start + DAY);
+		await send('POST', `/api/jobs/${j.id}/status`, { statusId: statusByRole(db, 'rejected').id });
+		// Moved off Rejected by mistake, then undone the same day.
+		setStatus(db, j.id, statusByRole(db, 'interviewing').id, 'manual', start + 6 * DAY);
+		setStatus(db, j.id, statusByRole(db, 'rejected').id, 'undo', start + 6 * DAY + 1000);
+		setNow(start + 9 * DAY);
+		const { jobs } = (await (await send('GET', '/api/jobs')).json()) as {
+			jobs: { id: number; closedOn: string | null }[];
+		};
+		expect(jobs.find((x) => x.id === j.id)?.closedOn).toBe(day(start + DAY));
 	});
 
 	it('list returns daysQuiet from lastActivityAt', async () => {
