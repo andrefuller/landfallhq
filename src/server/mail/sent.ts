@@ -25,7 +25,7 @@ import { openJobs, type PrefilterCtx, prefilter } from './prefilter.js';
  * Sent mail (spec §8): what they sent from Gmail. It passes the code prefilter first, so personal
  * mail is skipped unread. Any message to a contact on an open job is an outbound email on the job
  * and a *suggested* DOL row (H2: they confirm it); one in a job's thread to no contact on it is
- * logged on the job only. A stored sent message that looks like one of their drafts marks that draft
+ * logged on the job only. Mail to a closed job (no open one matches) is only logged on it. A stored sent message that looks like one of their drafts marks that draft
  * sent, whether or not Gmail still lists the draft. Nothing here calls the AI.
  */
 
@@ -460,30 +460,44 @@ export function handleSent(
 	}
 	if (storedByCheck(db, m.id)) return 'done';
 
-	const open = openJobs(db);
-	const openIds = new Set(open.map((j) => j.id));
+	const openIds = new Set(openJobs(db).map((j) => j.id));
 	const recipients = m.to.map((t) => t.toLowerCase()).filter((t) => !ctx.own.has(t));
-	// The job: the thread's (their draft or a stored reply), else the one open job the recipients
-	// are contacts on.
-	const threadJob =
-		draftThreadJob(db, m.threadId, openIds) ??
-		db
-			.select({ jobId: mailMessage.jobId })
-			.from(mailMessage)
-			.where(and(eq(mailMessage.threadId, m.threadId), isNotNull(mailMessage.jobId)))
-			.all()
-			.map((r) => r.jobId)
-			.find((id): id is number => id !== null && openIds.has(id));
-	const byContact = [
-		...new Set(
-			recipients.flatMap((r) =>
-				linkedWith(db, r)
-					.filter((l) => openIds.has(l.jobId))
-					.map((l) => l.jobId),
+	// The job among `ids`: the thread's (their draft or a stored reply), else the one job the
+	// recipients are contacts on.
+	const jobAmong = (ids: Set<number>): number | null => {
+		const threadJob =
+			draftThreadJob(db, m.threadId, ids) ??
+			db
+				.select({ jobId: mailMessage.jobId })
+				.from(mailMessage)
+				.where(and(eq(mailMessage.threadId, m.threadId), isNotNull(mailMessage.jobId)))
+				.all()
+				.map((r) => r.jobId)
+				.find((id): id is number => id !== null && ids.has(id));
+		const byContact = [
+			...new Set(
+				recipients.flatMap((r) =>
+					linkedWith(db, r)
+						.filter((l) => ids.has(l.jobId))
+						.map((l) => l.jobId),
+				),
 			),
-		),
-	];
-	const jobId = threadJob ?? (byContact.length === 1 ? (byContact[0] ?? null) : null);
+		];
+		return threadJob ?? (byContact.length === 1 ? (byContact[0] ?? null) : null);
+	};
+	// An open job first; with none, a closed one, so mail sent after a job closed (a thank-you
+	// after a rejection) still shows on its activity.
+	const openJobId = jobAmong(openIds);
+	const closedIds = new Set(
+		db
+			.select({ id: job.id })
+			.from(job)
+			.all()
+			.map((j) => j.id)
+			.filter((id) => !openIds.has(id)),
+	);
+	const jobId = openJobId ?? jobAmong(closedIds);
+	const closed = openJobId === null && jobId !== null;
 
 	const onJob =
 		jobId === null
@@ -543,6 +557,9 @@ export function handleSent(
 		if (!added) return;
 		tx.update(job).set({ lastActivityAt: now }).where(eq(job.id, jobId)).run();
 		counts.sent++;
+		// A closed job only records the email: no task to tick, no thank-you to close, and no DOL
+		// suggestion (rule 4).
+		if (closed) return;
 		// Their resume went with it: an application to the employer (WS 5's "Submitted a job
 		// application and/or resume"), not just an email.
 		const resumeSent = m.files?.some((f) => /r[eé]sum[eé]/i.test(f)) ?? false;
