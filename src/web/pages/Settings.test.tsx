@@ -24,7 +24,7 @@ const st = (id: number, label: string, role: string | null, extra: Partial<Statu
 
 const settings: SettingsBody = {
 	theme: 'dark',
-	pipeline: { startStatusId: null },
+	pipeline: { startStatusId: null, closedQuiet: 'last_contact' },
 	dol: {
 		enabled: true,
 		required: 3,
@@ -294,6 +294,34 @@ describe('Settings: statuses', () => {
 		expect(calls).toEqual([
 			{ method: 'PUT', url: '/api/statuses/order', body: { ids: [1, 3, 2] } },
 		]);
+	});
+
+	it('Closed jobs show: defaults to days quiet, and saving Nothing sends only that choice', async () => {
+		let saved = settings;
+		const calls = setup('/settings/statuses', {
+			'GET /api/settings': () => saved,
+			'PUT /api/settings': (body) => {
+				const pipeline = (body as Pick<SettingsBody, 'pipeline'>).pipeline;
+				saved = { ...saved, pipeline: { ...saved.pipeline, ...pipeline } };
+				return saved;
+			},
+		});
+		const region = await screen.findByRole('region', { name: 'Pipeline statuses' });
+		const select = await within(region).findByLabelText('Closed jobs show');
+		expect(select).toHaveValue('last_contact');
+		expect(
+			within(select).getByRole('option', { name: 'Days quiet (since last contact)' }),
+		).toBeInTheDocument();
+		expect(within(select).getByRole('option', { name: 'Days since closed' })).toBeInTheDocument();
+		await userEvent.selectOptions(select, 'Nothing');
+		await vi.waitFor(() =>
+			expect(calls.at(-1)).toEqual({
+				method: 'PUT',
+				url: '/api/settings',
+				body: { pipeline: { closedQuiet: 'off' } },
+			}),
+		);
+		expect(select).toHaveValue('off');
 	});
 
 	it('a double-submitted Add status posts once', async () => {

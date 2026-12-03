@@ -775,3 +775,105 @@ describe('migration 0051: the name moves to contact details', () => {
 		expect(stored(db, 'dol')).toEqual({ enabled: true });
 	});
 });
+
+describe('migration 0058: the built-in Ghosted status', () => {
+	const OLD_DEFAULTS = `
+		insert into status (id, label, role, position, is_end) values
+			(1, 'Saved', 'saved', 0, 0), (2, 'Applied', 'applied', 1, 0),
+			(3, 'Recruiter Screen', 'screen', 2, 0), (4, 'Interviewing', 'interviewing', 3, 0),
+			(5, 'Offer', 'offer', 4, 0), (6, 'Accepted', 'accepted', 5, 1),
+			(7, 'Rejected', 'rejected', 6, 1), (8, 'Withdrawn', 'withdrawn', 7, 1);`;
+
+	/** A database migrated up to 0057 with `seed` run in it, then opened (0058 and the seed run). */
+	function upgrade(seed: string) {
+		const migrations = join(dirname(fileURLToPath(import.meta.url)), 'migrations');
+		const partial = join(tmpdir(), `lfq-${randomUUID()}`, 'migrations');
+		mkdirSync(join(partial, 'meta'), { recursive: true });
+		cpSync(migrations, partial, { recursive: true });
+		const journalPath = join(partial, 'meta', '_journal.json');
+		const journal = JSON.parse(readFileSync(journalPath, 'utf8'));
+		journal.entries = journal.entries.slice(0, 58);
+		writeFileSync(journalPath, JSON.stringify(journal));
+		const path = tmpPath();
+		mkdirSync(dirname(path), { recursive: true });
+		const old = new Database(path);
+		migrate(drizzle(old), { migrationsFolder: partial });
+		old.exec(seed);
+		old.close();
+		return openDb(path);
+	}
+	const rows = (db: ReturnType<typeof openDb>) =>
+		db.$client
+			.prepare('select id, label, role, position, is_end from status order by position')
+			.all() as {
+			id: number;
+			label: string;
+			role: string | null;
+			position: number;
+			is_end: number;
+		}[];
+
+	it('adds Ghosted right after Withdrawn, moving later statuses down', () => {
+		const db = upgrade(
+			`${OLD_DEFAULTS} insert into status (id, label, role, position) values (9, 'Phone Screen', null, 8);`,
+		);
+		const r = rows(db);
+		expect(r.map((s) => [s.label, s.position])).toEqual([
+			['Saved', 0],
+			['Applied', 1],
+			['Recruiter Screen', 2],
+			['Interviewing', 3],
+			['Offer', 4],
+			['Accepted', 5],
+			['Rejected', 6],
+			['Withdrawn', 7],
+			['Ghosted', 8],
+			['Phone Screen', 9],
+		]);
+		expect(r.find((s) => s.label === 'Ghosted')).toMatchObject({ role: 'ghosted', is_end: 1 });
+	});
+
+	it('adopts a status of theirs labelled Ghosted, keeping its jobs', () => {
+		const db = upgrade(`${OLD_DEFAULTS}
+			insert into status (id, label, role, position, is_end) values (9, ' ghosted ', null, 8, 0);
+			insert into company (id, name) values (1, 'Acme');
+			insert into job (id, company_id, title, status_id, created_at, updated_at, last_activity_at)
+				values (1, 1, 'Engineer', 9, 1, 1, 1);`);
+		const r = rows(db);
+		expect(r).toHaveLength(9);
+		expect(r.at(-1)).toEqual({
+			id: 9,
+			label: ' ghosted ',
+			role: 'ghosted',
+			position: 8,
+			is_end: 1,
+		});
+		expect(db.$client.prepare('select status_id from job where id = 1').get()).toEqual({
+			status_id: 9,
+		});
+	});
+
+	it('a fresh database still gets every default', () => {
+		const db = upgrade('');
+		expect(rows(db).map((s) => s.role)).toEqual([
+			'saved',
+			'applied',
+			'screen',
+			'interviewing',
+			'offer',
+			'accepted',
+			'rejected',
+			'withdrawn',
+			'ghosted',
+		]);
+	});
+
+	it('changes nothing when Ghosted is already built in', () => {
+		const path = tmpPath();
+		mkdirSync(dirname(path), { recursive: true });
+		openDb(path).$client.close();
+		const db = openDb(path);
+		expect(rows(db)).toHaveLength(9);
+		expect(rows(db).filter((s) => s.role === 'ghosted')).toHaveLength(1);
+	});
+});

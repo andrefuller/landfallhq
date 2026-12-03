@@ -1,18 +1,19 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from '@/lib/api';
 import { getSettings } from '@/lib/settings';
-import type { JobListItem, StatusRow } from '../../../shared/api';
+import type { ClosedQuiet, JobListItem, StatusRow } from '../../../shared/api';
 
 const DEFAULT_TZ = 'America/New_York';
 
 /**
- * Loads jobs, statuses and the DOL time zone; `refresh` refetches the jobs, `retry` the jobs and
+ * Loads jobs, statuses, the DOL time zone and what closed jobs' badges count; `refresh` refetches the jobs, `retry` the jobs and
  * the statuses (after a failed load).
  */
 export function useJobs() {
 	const [jobs, setJobs] = useState<JobListItem[]>([]);
 	const [statuses, setStatuses] = useState<StatusRow[]>([]);
 	const [timeZone, setTimeZone] = useState(DEFAULT_TZ);
+	const [closedQuiet, setClosedQuiet] = useState<ClosedQuiet>('last_contact');
 	const [jobsError, setJobsError] = useState(false);
 	const [statusesError, setStatusesError] = useState(false);
 	const [loaded, setLoaded] = useState(false);
@@ -53,7 +54,11 @@ export function useJobs() {
 	useEffect(() => {
 		void retry();
 		getSettings().then(
-			(s) => setTimeZone(s.dol.timeZone),
+			(s) => {
+				setTimeZone(s.dol.timeZone);
+				// An answer without it keeps the default.
+				if (s.pipeline?.closedQuiet) setClosedQuiet(s.pipeline.closedQuiet);
+			},
 			() => {},
 		);
 	}, [retry]);
@@ -62,6 +67,7 @@ export function useJobs() {
 		jobs,
 		statuses,
 		timeZone,
+		closedQuiet,
 		error: jobsError || statusesError,
 		loaded,
 		refresh,

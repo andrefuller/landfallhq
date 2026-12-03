@@ -5,7 +5,8 @@
 The pipeline is the list of every job you track, grouped by status. Each job opens as its own page. On the left are the job's emails waiting for your OK (**From your email**), above its tabs: Overview, People, Activity, Interviews and Tasks. On the right is what to do next: status, **Tailor**, **Paste a thread** and **Log a call or email**. On a narrower screen the two stack, the job first, and the status moves up under the job title. **← Pipeline** goes back to the list.
 
 - Jobs are sorted by last real contact, most recent first: the latest logged call, email, message or meeting (not a note), the application date, or an interview that has happened. With none, the job counts from the day it was added. Today's quiet list uses the same rule.
-- Jobs in end statuses (Rejected, Withdrawn, Accepted) are hidden until you turn on **Show closed (n)**.
+- Jobs in end statuses (Rejected, Withdrawn, Ghosted, Accepted) are hidden until you turn on **Show closed (n)**.
+- A closed job's row shows how long it has been quiet, counted from the last contact. **Closed jobs show** in **Settings → Statuses** can count from the day it closed instead ("closed 12d ago"), or show nothing.
 - Search with status, company, person and title chips, or plain text. Chips of one kind widen the list; different kinds narrow it.
 - Interview rounds are numbered by date and shown in the Settings time zone, whatever zone the phone is in.
 - A new phone screen moves a job to Recruiter Screen (or Interviewing when that's hidden), forward only. Marking the last pending round Rejected asks before moving the job.
