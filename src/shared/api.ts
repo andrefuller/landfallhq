@@ -34,9 +34,19 @@ export const setupBody = loginBody.extend({ code: z.string().max(64).default('')
 export const themeSchema = z.enum(['dark', 'light', 'system']);
 export type Theme = z.infer<typeof themeSchema>;
 
+export const CLOSED_QUIET = ['last_contact', 'closed', 'off'] as const;
+/** What a closed job's pipeline row counts: days since the last contact, since it closed, or nothing. */
+export type ClosedQuiet = (typeof CLOSED_QUIET)[number];
+const pipelineFields = {
+	startStatusId: z.number().int().nullable(),
+	closedQuiet: z.enum(CLOSED_QUIET),
+};
 export const pipelineSettings = z.object({
-	startStatusId: z.number().int().nullable().default(null),
+	startStatusId: pipelineFields.startStatusId.default(null),
+	closedQuiet: pipelineFields.closedQuiet.default('last_contact'),
 });
+/** A PUT may send one pipeline field: the other keeps its saved value. */
+const pipelinePatch = z.object(pipelineFields).partial();
 
 export const isoDate = z
 	.string()
@@ -150,7 +160,7 @@ export const settingsSchema = z.object({
 });
 export type Settings = z.infer<typeof settingsSchema>;
 export const settingsPatch = settingsSchema
-	.extend({ dol: dolSettingsPatch, answers: standardAnswersPatch })
+	.extend({ pipeline: pipelinePatch, dol: dolSettingsPatch, answers: standardAnswersPatch })
 	.partial()
 	.strict();
 export const DEFAULT_SETTINGS: Settings = {

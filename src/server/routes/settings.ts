@@ -25,10 +25,11 @@ export function settingsRoutes({ db, secrets }: Deps) {
 			if (!start || !canStartJobs(start)) return c.json({ error: 'invalid_start_status' }, 400);
 		}
 		const updatedAt = Date.now();
-		// dol and answers merge into what's saved: a PUT with some of their fields keeps the rest.
+		// pipeline, dol and answers merge into what's saved: a PUT with some of their fields keeps the rest.
 		const saved = read();
 		const data = {
 			...patch.data,
+			...(patch.data.pipeline && { pipeline: { ...saved.pipeline, ...patch.data.pipeline } }),
 			...(patch.data.dol && { dol: { ...saved.dol, ...patch.data.dol } }),
 			...(patch.data.answers && { answers: { ...saved.answers, ...patch.data.answers } }),
 		};

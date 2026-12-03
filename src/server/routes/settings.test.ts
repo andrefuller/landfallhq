@@ -1,3 +1,4 @@
+import { eq } from 'drizzle-orm';
 import { describe, expect, it } from 'vitest';
 import type { Settings } from '../../shared/api.js';
 import { storePostings } from '../alerts/matches.js';
@@ -5,7 +6,7 @@ import { createApp } from '../app.js';
 import { createLoginLimiter } from '../auth/rate-limit.js';
 import { createUser } from '../auth/users.js';
 import { loadConfig } from '../config.js';
-import { mailMessage, match } from '../db/schema.js';
+import { mailMessage, match, status } from '../db/schema.js';
 import { createSecretStore } from '../secrets.js';
 import { keyA, tempDb } from '../test/helpers.js';
 
@@ -98,6 +99,37 @@ describe('PUT /api/settings', () => {
 		});
 		expect(put.status).toBe(200);
 		expect((await got()).matches).toEqual({ paused: true });
+	});
+
+	it('pipeline.closedQuiet defaults to last contact and survives saving where new jobs start', async () => {
+		const db = tempDb();
+		const secrets = createSecretStore(db, keyA);
+		await createUser(db, 'casey', 'correct-horse-battery');
+		const app = createApp({
+			db,
+			config: loadConfig({ LANDFALL_SECRET_KEY: keyA.toString('base64'), PUBLIC_ORIGIN: ORIGIN }),
+			secrets,
+			limiter: createLoginLimiter(),
+			now: () => NOW,
+		});
+		const login = await app.request('/api/auth/login', {
+			method: 'POST',
+			headers: { 'content-type': 'application/json', origin: ORIGIN },
+			body: JSON.stringify({ username: 'casey', password: 'correct-horse-battery' }),
+		});
+		const cookie = (login.headers.get('set-cookie') ?? '').split(';')[0] ?? '';
+		const headers = { 'content-type': 'application/json', origin: ORIGIN, cookie };
+		const put = (pipeline: unknown) =>
+			app.request('/api/settings', { method: 'PUT', headers, body: JSON.stringify({ pipeline }) });
+		const got = async () =>
+			(await (await app.request('/api/settings', { headers })).json()) as Settings;
+		expect((await got()).pipeline.closedQuiet).toBe('last_contact');
+		const saved = db.select().from(status).where(eq(status.role, 'saved')).get();
+		expect((await put({ closedQuiet: 'off' })).status).toBe(200);
+		expect((await put({ startStatusId: saved?.id })).status).toBe(200);
+		expect((await got()).pipeline).toEqual({ startStatusId: saved?.id, closedQuiet: 'off' });
+		expect((await put({ closedQuiet: 'never' })).status).toBe(400);
+		expect((await got()).pipeline.closedQuiet).toBe('off');
 	});
 
 	it('standard answers: a partial patch keeps the omitted answers, and unknown keys are refused', async () => {

@@ -1,11 +1,13 @@
 import { ArrowDownIcon, ArrowUpIcon } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { selectCls } from '@/components/form';
 import { SectionCard } from '@/components/section-card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
 import { ApiError, api } from '@/lib/api';
 import { getSettings } from '@/lib/settings';
-import type { StatusRow } from '../../../shared/api';
+import type { ClosedQuiet, StatusRow } from '../../../shared/api';
 import { canStartJobs } from '../../../shared/api-values';
 
 /** What a 409 from DELETE /api/statuses/:id means, in words. */
@@ -19,11 +21,13 @@ function deleteProblem(err: unknown, label: string) {
 
 /**
  * Rename, reorder (up/down, no drag library), hide, mark as an end state, choose where new jobs
- * start, add and delete pipeline statuses. Automatic moves find statuses by role, never by name.
+ * start, choose what closed jobs' rows count, add and delete pipeline statuses. Automatic moves find
+ * statuses by role, never by name.
  */
 export function StatusEditor() {
 	const [statuses, setStatuses] = useState<StatusRow[]>([]);
 	const [startId, setStartId] = useState<number | null>(null);
+	const [closedQuiet, setClosedQuiet] = useState<ClosedQuiet>('last_contact');
 	const [newLabel, setNewLabel] = useState('');
 	const [error, setError] = useState('');
 	// A save is out: moves and adds wait, since they build on `statuses` as it was before it.
@@ -38,6 +42,7 @@ export function StatusEditor() {
 			]);
 			setStatuses(s.statuses);
 			setStartId(settings.pipeline.startStatusId);
+			setClosedQuiet(settings.pipeline.closedQuiet);
 		} catch {
 			setError("Couldn't load statuses.");
 		}
@@ -198,6 +203,27 @@ export function StatusEditor() {
 						</li>
 					))}
 				</ol>
+				<div className="grid max-w-80 gap-g8">
+					<Label htmlFor="closed-quiet">Closed jobs show</Label>
+					<select
+						id="closed-quiet"
+						className={selectCls}
+						value={closedQuiet}
+						disabled={busy}
+						onChange={(e) => {
+							const next = e.target.value as ClosedQuiet;
+							setClosedQuiet(next);
+							void run(
+								() => api.send('PUT', '/api/settings', { pipeline: { closedQuiet: next } }),
+								() => "Couldn't change what closed jobs show.",
+							);
+						}}
+					>
+						<option value="last_contact">Days quiet (since last contact)</option>
+						<option value="closed">Days since closed</option>
+						<option value="off">Nothing</option>
+					</select>
+				</div>
 				<form
 					className="flex flex-wrap gap-g8"
 					onSubmit={(e) => {
