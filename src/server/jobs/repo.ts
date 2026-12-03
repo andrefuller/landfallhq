@@ -217,7 +217,9 @@ export function appendJobNote(
 
 /**
  * Closes the job's open follow-ups and thank-yous (Ruling 33): each is dismissed, and a Gmail draft
- * it made is queued in draft_removal for the mail check to delete (it is the app's own draft).
+ * it made is queued in draft_removal for the mail check to delete (it is the app's own draft). The
+ * row keeps that Gmail draft's id until then: one already gone may have been sent just before or
+ * after the job closed, and the mail check marks it sent when it finds the sent copy.
  */
 export function closeJobDrafts(
 	tx: Pick<Db, 'select' | 'insert' | 'update'>,
@@ -232,7 +234,7 @@ export function closeJobDrafts(
 				.onConflictDoNothing()
 				.run();
 	tx.update(draft)
-		.set({ state: 'dismissed', gmailDraftId: null, gmailMessageId: null, updatedAt: now })
+		.set({ state: 'dismissed', gmailMessageId: null, updatedAt: now })
 		.where(open)
 		.run();
 }

@@ -80,7 +80,8 @@ describe('a job reaching an end status', () => {
 		const sent = addDraft(db, j.id, 'sent', 'g-sent');
 		setStatus(db, j.id, statusByRole(db, 'rejected').id, 'manual', NOW + 1);
 		const state = (id: number) => db.select().from(draft).where(eq(draft.id, id)).get();
-		expect(state(inGmail.id)).toMatchObject({ state: 'dismissed', gmailDraftId: null });
+		// Its Gmail draft id stays until the mail check removes it (a sent one is marked sent then).
+		expect(state(inGmail.id)).toMatchObject({ state: 'dismissed', gmailDraftId: 'g1' });
 		expect(state(unaddressed.id)?.state).toBe('dismissed');
 		expect(state(sent.id)).toMatchObject({ state: 'sent', gmailDraftId: 'g-sent' });
 		expect(removals(db).drafts).toEqual(['g1']);

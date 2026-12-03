@@ -324,6 +324,46 @@ export function settleDrafts(db: Db, run: SentRun): void {
 }
 
 /**
+ * A draft closed with its job (Ruling 33) whose Gmail draft was gone before the app could delete
+ * it: they sent it around the time the job closed, or deleted it. Sent mail on a closed job is
+ * never read (the prefilter skips it), so its sent copy is looked up here, as for a draft gone from
+ * Gmail; the first that looks like the draft marks it sent. True when one did.
+ */
+export async function settleClosedDraft(
+	db: Db,
+	gmailDraftId: string,
+	run: SentRun,
+	list: (q: string) => Promise<string[]>,
+	get: (id: string) => Promise<MailParts | null>,
+): Promise<boolean> {
+	const d = db
+		.select()
+		.from(draft)
+		.where(and(eq(draft.gmailDraftId, gmailDraftId), eq(draft.state, 'dismissed')))
+		.get();
+	const emails = d ? emailsOf(db, d.contactId) : [];
+	if (!d || !emails[0]) return false;
+	const since = addDays(day(d.createdAt, run.tz), -1).replaceAll('-', '/');
+	const found: MailParts[] = [];
+	for (const id of await list(`in:sent to:${emails[0]} after:${since}`)) {
+		const m = await get(id);
+		if (m && looksLikeDraft(m, d, emails)) found.push(m);
+	}
+	const m = found.sort((a, b) => a.date - b.date)[0];
+	if (!m) return false;
+	db.transaction((tx) =>
+		markDraftSent(
+			tx,
+			d,
+			{ gmailId: m.id, date: m.date, attachments: m.attachments ?? null },
+			{ leftover: null },
+			run,
+		),
+	);
+	return true;
+}
+
+/**
  * Their own email to someone on the job, mainly thanking them, within 3 days after a round ended,
  * may be that round's thank-you (rule 4): they are asked (`own_confirm`), nothing is closed on its
  * own. With no thank-you yet, one is recorded as sent by their email, pending their answer (no new one

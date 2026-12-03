@@ -37,6 +37,7 @@ import {
 	type SentCounts,
 	type SentRun,
 	scanDrafts,
+	settleClosedDraft,
 	settleDrafts,
 	storedByCheck,
 } from './sent.js';
@@ -146,17 +147,33 @@ const isLinkedIn = (email: string) => email.endsWith('@linkedin.com');
 
 /**
  * Deletes the app's own Gmail drafts queued when their job was deleted or closed (Ruling 33).
- * Gone already (404) counts as done; any other failure keeps it queued for the next check.
+ * Gone already (404) counts as done; any other failure keeps it queued for the next check. A
+ * closed job's draft already gone may have been sent: its sent copy marks it sent.
  */
-async function removeDrafts(db: Db, gmail: Gmail): Promise<void> {
+async function removeDrafts(db: Db, gmail: Gmail, run: SentRun): Promise<void> {
 	for (const { gmailDraftId } of db.select().from(draftRemoval).all()) {
 		try {
 			// Gone already counts as done; one that was sent is kept, and done too.
-			await deleteAppDraft(db, gmail, gmailDraftId, { via: 'job_closed', now: Date.now() });
+			const outcome = await deleteAppDraft(db, gmail, gmailDraftId, {
+				via: 'job_closed',
+				now: Date.now(),
+			});
+			if (outcome === 'already_gone')
+				await settleClosedDraft(
+					db,
+					gmailDraftId,
+					run,
+					(q) => listAll(gmail, q),
+					(id) => getOrGone(gmail, id),
+				);
 		} catch (e) {
 			if (e instanceof GoogleAuthError) throw e;
 			continue;
 		}
+		db.update(draft)
+			.set({ gmailDraftId: null })
+			.where(and(eq(draft.gmailDraftId, gmailDraftId), eq(draft.state, 'dismissed')))
+			.run();
 		db.delete(draftRemoval).where(eq(draftRemoval.gmailDraftId, gmailDraftId)).run();
 	}
 }
@@ -281,7 +298,7 @@ async function check(deps: Deps, gmail: Gmail): Promise<MailCounts> {
 	};
 	const run: SentRun = { tz, now: now(), counts, ticked: new Set() };
 	startProgress('check', 0);
-	await removeDrafts(db, gmail);
+	await removeDrafts(db, gmail, run);
 
 	// The alert query: from an alert sender, or carrying the alert label.
 	const from = senders.length ? `from:(${senders.join(' OR ')})` : '';
