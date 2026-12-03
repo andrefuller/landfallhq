@@ -10,6 +10,7 @@ const DEFAULT_STATUSES = [
 	['Accepted', 'accepted', true],
 	['Rejected', 'rejected', true],
 	['Withdrawn', 'withdrawn', true],
+	['Ghosted', 'ghosted', true],
 ] as const;
 
 export function seedDefaults(db: Db): void {

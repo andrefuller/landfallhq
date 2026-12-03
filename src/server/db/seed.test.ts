@@ -5,7 +5,7 @@ import { company, dolActivity, job, status } from './schema.js';
 import { seedDefaults } from './seed.js';
 
 describe('seedDefaults', () => {
-	it('seeds 8 statuses in order with roles', () => {
+	it('seeds 9 statuses in order with roles', () => {
 		const db = tempDb();
 		const rows = db.select().from(status).orderBy(status.position).all();
 		expect(rows.map((r) => [r.label, r.role, r.isEnd])).toEqual([
@@ -17,6 +17,7 @@ describe('seedDefaults', () => {
 			['Accepted', 'accepted', true],
 			['Rejected', 'rejected', true],
 			['Withdrawn', 'withdrawn', true],
+			['Ghosted', 'ghosted', true],
 		]);
 	});
 
@@ -24,7 +25,7 @@ describe('seedDefaults', () => {
 		const db = tempDb();
 		seedDefaults(db);
 		seedDefaults(db);
-		expect(db.select().from(status).all()).toHaveLength(8);
+		expect(db.select().from(status).all()).toHaveLength(9);
 	});
 
 	it('deleting a job keeps its dol_activity rows, with jobId set to null', () => {
