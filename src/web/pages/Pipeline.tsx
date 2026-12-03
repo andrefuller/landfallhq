@@ -7,9 +7,11 @@ import {
 } from 'lucide-react';
 import { m, useReducedMotion } from 'motion/react';
 import {
+	createContext,
 	memo,
 	type ReactNode,
 	useCallback,
+	useContext,
 	useDeferredValue,
 	useEffect,
 	useLayoutEffect,
@@ -40,7 +42,8 @@ import {
 	SheetTitle,
 } from '@/components/ui/sheet';
 import { ApiError, api } from '@/lib/api';
-import type { JobDetail, JobListItem, StatusRow } from '../../shared/api';
+import type { ClosedQuiet, JobDetail, JobListItem, StatusRow } from '../../shared/api';
+import { daysBetween, todayIn } from '../../shared/dates';
 import { AppliedDialog } from '../features/jobs/AppliedDialog';
 import { JobForm } from '../features/jobs/JobForm';
 import { JobPanel } from '../features/jobs/JobPanel';
@@ -95,8 +98,30 @@ function loadPipelineFilter(): { chips: Chip[]; scope: Scope } {
 	return { chips, scope: saved.scope === 'all' ? 'all' : 'active' };
 }
 
+/** What closed jobs' badges count, and the time zone their days are counted in. */
+const QuietSettings = createContext<{ closedQuiet: ClosedQuiet; timeZone: string }>({
+	closedQuiet: 'last_contact',
+	timeZone: 'America/New_York',
+});
+
 function QuietBadge({ job }: { job: JobListItem }) {
+	const { closedQuiet, timeZone } = useContext(QuietSettings);
+	const closed = job.status.isEnd;
+	if (closed && closedQuiet === 'off') return null;
+	if (closed && closedQuiet === 'closed' && job.closedOn) {
+		const days = Math.max(0, daysBetween(job.closedOn, todayIn(timeZone)));
+		return (
+			<Badge
+				variant="outline"
+				title={`Closed ${shortDate(job.closedOn)}`}
+				className="text-muted-foreground"
+			>
+				closed {days}d ago
+			</Badge>
+		);
+	}
 	const warn =
+		!closed &&
 		job.daysQuiet > QUIET_AFTER_DAYS &&
 		(job.status.role === 'applied' || job.status.role === 'screen');
 	return (
@@ -230,7 +255,8 @@ function JobRow({
 }
 
 export function Pipeline() {
-	const { jobs, statuses, timeZone, error, loaded, refresh, retry } = useJobs();
+	const { jobs, statuses, timeZone, closedQuiet, error, loaded, refresh, retry } = useJobs();
+	const quietSettings = useMemo(() => ({ closedQuiet, timeZone }), [closedQuiet, timeZone]);
 	// Jobs whose status move is in flight: their status button waits.
 	const [moving, setMoving] = useState<ReadonlySet<number>>(new Set());
 	const busy = (id: number, on: boolean) =>
@@ -545,224 +571,226 @@ export function Pipeline() {
 	}, [moment, momentShown]);
 
 	return (
-		<section className={selectedJobId === null ? 'mx-auto max-w-5xl' : 'mx-auto max-w-6xl'}>
-			{selectedJobId !== null ? (
-				<JobPanel
-					jobId={selectedJobId}
-					timeZone={timeZone}
-					statuses={statuses}
-					status={selectedJob && jobStatus(selectedJob)}
-					onClose={closeJob}
-					onChanged={refreshJobs}
-				/>
-			) : (
-				<>
-					<div className="flex items-center justify-between gap-g13">
-						<h1 className="text-heading font-semibold">Pipeline</h1>
-						<Button className="h-11 md:h-9" onClick={() => setAdding(true)}>
-							<PlusIcon aria-hidden /> Add job
-						</Button>
-					</div>
-					{error && (
-						<div className="mt-g13">
-							<LoadError what="your jobs" onRetry={() => void retry()} />
-						</div>
-					)}
-					{actionError && (
-						<p role="alert" className="mt-g13 text-body text-destructive">
-							{actionError}
-						</p>
-					)}
-					<ChipSearch
-						className="mt-g13"
-						label="Search jobs"
-						chips={chips}
-						text={text}
-						suggestions={suggestions}
-						onChipsChange={changeChips}
-						onTextChange={setText}
-						count={filtering ? { shown, total: jobs.length, noun: 'jobs' } : undefined}
+		<QuietSettings.Provider value={quietSettings}>
+			<section className={selectedJobId === null ? 'mx-auto max-w-5xl' : 'mx-auto max-w-6xl'}>
+				{selectedJobId !== null ? (
+					<JobPanel
+						jobId={selectedJobId}
+						timeZone={timeZone}
+						statuses={statuses}
+						status={selectedJob && jobStatus(selectedJob)}
+						onClose={closeJob}
+						onChanged={refreshJobs}
 					/>
-					<label className="mt-g5 inline-flex min-h-11 items-center gap-g8 text-body md:min-h-8">
-						<input
-							type="checkbox"
-							role="switch"
-							aria-checked={scope === 'all'}
-							checked={scope === 'all'}
-							onChange={(e) => changeScope(e.target.checked ? 'all' : 'active')}
-							className="size-4 accent-primary"
+				) : (
+					<>
+						<div className="flex items-center justify-between gap-g13">
+							<h1 className="text-heading font-semibold">Pipeline</h1>
+							<Button className="h-11 md:h-9" onClick={() => setAdding(true)}>
+								<PlusIcon aria-hidden /> Add job
+							</Button>
+						</div>
+						{error && (
+							<div className="mt-g13">
+								<LoadError what="your jobs" onRetry={() => void retry()} />
+							</div>
+						)}
+						{actionError && (
+							<p role="alert" className="mt-g13 text-body text-destructive">
+								{actionError}
+							</p>
+						)}
+						<ChipSearch
+							className="mt-g13"
+							label="Search jobs"
+							chips={chips}
+							text={text}
+							suggestions={suggestions}
+							onChipsChange={changeChips}
+							onTextChange={setText}
+							count={filtering ? { shown, total: jobs.length, noun: 'jobs' } : undefined}
 						/>
-						Show closed ({closed})
-					</label>
-					<div className="mt-g8 flex justify-end gap-g5">
-						<Button
-							variant="ghost"
-							className="h-11 md:h-8"
-							disabled={onScreen.length === 0 || onScreen.every(isOpen)}
-							onClick={() => setAll(true)}
-						>
-							<ChevronsUpDownIcon aria-hidden /> Expand all
-						</Button>
-						<Button
-							variant="ghost"
-							className="h-11 md:h-8"
-							disabled={onScreen.length === 0 || !onScreen.some(isOpen)}
-							onClick={() => setAll(false)}
-						>
-							<ChevronsDownUpIcon aria-hidden /> Collapse all
-						</Button>
-					</div>
-					{!loaded ? (
-						<div className="mt-g13">
-							<Loading />
+						<label className="mt-g5 inline-flex min-h-11 items-center gap-g8 text-body md:min-h-8">
+							<input
+								type="checkbox"
+								role="switch"
+								aria-checked={scope === 'all'}
+								checked={scope === 'all'}
+								onChange={(e) => changeScope(e.target.checked ? 'all' : 'active')}
+								className="size-4 accent-primary"
+							/>
+							Show closed ({closed})
+						</label>
+						<div className="mt-g8 flex justify-end gap-g5">
+							<Button
+								variant="ghost"
+								className="h-11 md:h-8"
+								disabled={onScreen.length === 0 || onScreen.every(isOpen)}
+								onClick={() => setAll(true)}
+							>
+								<ChevronsUpDownIcon aria-hidden /> Expand all
+							</Button>
+							<Button
+								variant="ghost"
+								className="h-11 md:h-8"
+								disabled={onScreen.length === 0 || !onScreen.some(isOpen)}
+								onClick={() => setAll(false)}
+							>
+								<ChevronsDownUpIcon aria-hidden /> Collapse all
+							</Button>
 						</div>
-					) : (
-						<div className="mt-g5 overflow-hidden rounded-xl border border-border bg-card">
-							{!filtering && !error && jobs.length === 0 && (
-								<p className="px-g13 py-g21 text-muted-foreground">
-									No jobs yet. Add one or paste a posting.
-								</p>
-							)}
-							{!filtering && scope === 'active' && closed > 0 && shown === 0 && (
-								<p className="flex flex-wrap items-center gap-x-g8 px-g13 py-g8 text-muted-foreground">
-									No open jobs.
-									<Button
-										variant="link"
-										className="h-11 px-0 md:h-8"
-										onClick={() => changeScope('all')}
-									>
-										Show closed ({closed})
-									</Button>
-								</p>
-							)}
-							{filtering && shown === 0 && (
-								// The box's own Clear sits right above: no second one here.
-								<p className="px-g13 py-g21 text-muted-foreground">Nothing matches.</p>
-							)}
-							{groups.map(({ s, group }) => {
-								const expanded = isOpen(s);
-								const Chevron = expanded ? ChevronDownIcon : ChevronRightIcon;
-								return (
-									<div key={s.id}>
-										<h2 className="border-b border-border bg-muted text-body font-semibold">
-											<button
-												type="button"
-												aria-expanded={expanded}
-												onClick={() => toggle(s)}
-												className="flex min-h-11 w-full items-center gap-g8 px-g13 text-left"
-											>
-												<Chevron className="size-4" aria-hidden />
-												{s.label}
-												<span className="font-normal text-muted-foreground">{group.length}</span>
-											</button>
-										</h2>
-										{expanded && (
-											<ul>
-												{group.map((j, i) => (
-													<JobRowItem
-														key={j.id}
-														job={j}
-														statuses={statuses}
-														selected={j.id === selectedJobId}
-														onSelect={onSelectRow}
-														onChoose={onChooseRow}
-														moment={moment?.jobId === j.id ? moment : undefined}
-														onMomentDone={onRowMomentDone}
-														pending={moving.has(j.id)}
-														belowFold={(rowsAbove.get(s.id) ?? 0) + i >= FOLD_ROWS}
-													/>
-												))}
-											</ul>
-										)}
-									</div>
-								);
-							})}
-						</div>
-					)}
-				</>
-			)}
+						{!loaded ? (
+							<div className="mt-g13">
+								<Loading />
+							</div>
+						) : (
+							<div className="mt-g5 overflow-hidden rounded-xl border border-border bg-card">
+								{!filtering && !error && jobs.length === 0 && (
+									<p className="px-g13 py-g21 text-muted-foreground">
+										No jobs yet. Add one or paste a posting.
+									</p>
+								)}
+								{!filtering && scope === 'active' && closed > 0 && shown === 0 && (
+									<p className="flex flex-wrap items-center gap-x-g8 px-g13 py-g8 text-muted-foreground">
+										No open jobs.
+										<Button
+											variant="link"
+											className="h-11 px-0 md:h-8"
+											onClick={() => changeScope('all')}
+										>
+											Show closed ({closed})
+										</Button>
+									</p>
+								)}
+								{filtering && shown === 0 && (
+									// The box's own Clear sits right above: no second one here.
+									<p className="px-g13 py-g21 text-muted-foreground">Nothing matches.</p>
+								)}
+								{groups.map(({ s, group }) => {
+									const expanded = isOpen(s);
+									const Chevron = expanded ? ChevronDownIcon : ChevronRightIcon;
+									return (
+										<div key={s.id}>
+											<h2 className="border-b border-border bg-muted text-body font-semibold">
+												<button
+													type="button"
+													aria-expanded={expanded}
+													onClick={() => toggle(s)}
+													className="flex min-h-11 w-full items-center gap-g8 px-g13 text-left"
+												>
+													<Chevron className="size-4" aria-hidden />
+													{s.label}
+													<span className="font-normal text-muted-foreground">{group.length}</span>
+												</button>
+											</h2>
+											{expanded && (
+												<ul>
+													{group.map((j, i) => (
+														<JobRowItem
+															key={j.id}
+															job={j}
+															statuses={statuses}
+															selected={j.id === selectedJobId}
+															onSelect={onSelectRow}
+															onChoose={onChooseRow}
+															moment={moment?.jobId === j.id ? moment : undefined}
+															onMomentDone={onRowMomentDone}
+															pending={moving.has(j.id)}
+															belowFold={(rowsAbove.get(s.id) ?? 0) + i >= FOLD_ROWS}
+														/>
+													))}
+												</ul>
+											)}
+										</div>
+									);
+								})}
+							</div>
+						)}
+					</>
+				)}
 
-			{followUp && (
-				// Above the phone tab bar, like the matches Undo bar.
-				<m.div
-					key={followUp.id}
-					ref={toast}
-					role="region"
-					aria-label="Offer next step"
-					initial={still ? false : { opacity: 0, y: 8 }}
-					animate={{ opacity: 1, y: 0 }}
-					transition={{ duration: 0.25, ease: 'easeOut' }}
-					className="fixed inset-x-3 bottom-[calc(max(0.75rem,env(safe-area-inset-bottom))+4.5rem)] z-50 rounded-xl border bg-card px-g21 py-g13 shadow-lg md:inset-x-auto md:right-6 md:bottom-6 md:max-w-sm"
-				>
-					<OfferFollowUp
-						job={{ id: followUp.id, title: followUp.title, company: followUp.company.name }}
-						onClose={() => closeFollowUp(followUp)}
-						onSaved={() => {
-							closeFollowUp(followUp);
-							void refresh();
-						}}
-					/>
-				</m.div>
-			)}
-
-			{landed && (
-				<Landfall
-					key={landed.id}
-					job={{ id: landed.id, title: landed.title, company: landed.company.name }}
-					onClose={() => setLanded(null)}
-				/>
-			)}
-
-			<Sheet open={adding} onOpenChange={setAdding}>
-				{/* A stray tap outside must not throw away what was typed; X and Escape still close. */}
-				<SheetContent onInteractOutside={(e) => e.preventDefault()}>
-					<SheetHeader>
-						<SheetTitle>Add job</SheetTitle>
-						<SheetDescription>Save a job to track it in your pipeline.</SheetDescription>
-					</SheetHeader>
-					<JobForm
-						onSaved={() => {
-							setAdding(false);
-							void refresh();
-						}}
-					/>
-				</SheetContent>
-			</Sheet>
-
-			{applying && (
-				<AppliedDialog
-					job={applying}
-					timeZone={timeZone}
-					onClose={() => setApplying(null)}
-					onDone={() => void refresh()}
-				/>
-			)}
-
-			<Dialog open={!!rejecting} onOpenChange={(o) => !o && setRejecting(null)}>
-				<DialogContent>
-					<DialogHeader>
-						<DialogTitle>Mark as rejected?</DialogTitle>
-						<DialogDescription>
-							{rejecting?.job.title} at {rejecting?.job.company.name}
-						</DialogDescription>
-					</DialogHeader>
-					<DialogFooter>
-						<Button variant="outline" className="h-11 md:h-9" onClick={() => setRejecting(null)}>
-							Cancel
-						</Button>
-						<Button
-							className="h-11 md:h-9"
-							onClick={() => {
-								const r = rejecting;
-								setRejecting(null);
-								if (r) void setStatus(r.job, r.status);
+				{followUp && (
+					// Above the phone tab bar, like the matches Undo bar.
+					<m.div
+						key={followUp.id}
+						ref={toast}
+						role="region"
+						aria-label="Offer next step"
+						initial={still ? false : { opacity: 0, y: 8 }}
+						animate={{ opacity: 1, y: 0 }}
+						transition={{ duration: 0.25, ease: 'easeOut' }}
+						className="fixed inset-x-3 bottom-[calc(max(0.75rem,env(safe-area-inset-bottom))+4.5rem)] z-50 rounded-xl border bg-card px-g21 py-g13 shadow-lg md:inset-x-auto md:right-6 md:bottom-6 md:max-w-sm"
+					>
+						<OfferFollowUp
+							job={{ id: followUp.id, title: followUp.title, company: followUp.company.name }}
+							onClose={() => closeFollowUp(followUp)}
+							onSaved={() => {
+								closeFollowUp(followUp);
+								void refresh();
 							}}
-						>
-							Mark rejected
-						</Button>
-					</DialogFooter>
-				</DialogContent>
-			</Dialog>
-		</section>
+						/>
+					</m.div>
+				)}
+
+				{landed && (
+					<Landfall
+						key={landed.id}
+						job={{ id: landed.id, title: landed.title, company: landed.company.name }}
+						onClose={() => setLanded(null)}
+					/>
+				)}
+
+				<Sheet open={adding} onOpenChange={setAdding}>
+					{/* A stray tap outside must not throw away what was typed; X and Escape still close. */}
+					<SheetContent onInteractOutside={(e) => e.preventDefault()}>
+						<SheetHeader>
+							<SheetTitle>Add job</SheetTitle>
+							<SheetDescription>Save a job to track it in your pipeline.</SheetDescription>
+						</SheetHeader>
+						<JobForm
+							onSaved={() => {
+								setAdding(false);
+								void refresh();
+							}}
+						/>
+					</SheetContent>
+				</Sheet>
+
+				{applying && (
+					<AppliedDialog
+						job={applying}
+						timeZone={timeZone}
+						onClose={() => setApplying(null)}
+						onDone={() => void refresh()}
+					/>
+				)}
+
+				<Dialog open={!!rejecting} onOpenChange={(o) => !o && setRejecting(null)}>
+					<DialogContent>
+						<DialogHeader>
+							<DialogTitle>Mark as rejected?</DialogTitle>
+							<DialogDescription>
+								{rejecting?.job.title} at {rejecting?.job.company.name}
+							</DialogDescription>
+						</DialogHeader>
+						<DialogFooter>
+							<Button variant="outline" className="h-11 md:h-9" onClick={() => setRejecting(null)}>
+								Cancel
+							</Button>
+							<Button
+								className="h-11 md:h-9"
+								onClick={() => {
+									const r = rejecting;
+									setRejecting(null);
+									if (r) void setStatus(r.job, r.status);
+								}}
+							>
+								Mark rejected
+							</Button>
+						</DialogFooter>
+					</DialogContent>
+				</Dialog>
+			</section>
+		</QuietSettings.Provider>
 	);
 }

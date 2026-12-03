@@ -60,6 +60,7 @@ function job(id: number, title: string, status: StatusRow, extra: Partial<JobLis
 		people: [],
 		lastContact: '2026-11-01',
 		daysQuiet: 1,
+		closedOn: status.isEnd ? '2026-11-01' : null,
 		...extra,
 	} as JobListItem;
 }
@@ -74,6 +75,7 @@ function mockApi(
 	onApplied: () => Response = () => json(200, { ok: true }),
 	onMoveToApplied: () => Response = useFlow,
 	later: JobListItem[] = [],
+	settings: object = {},
 ) {
 	const calls: Calls = [];
 	let lists = 0;
@@ -84,7 +86,8 @@ function mockApi(
 		if (url === '/api/jobs' && method === 'GET')
 			return json(200, { jobs: lists++ > 0 ? [...jobs, ...later] : jobs });
 		if (url === '/api/statuses') return json(200, { statuses });
-		if (url === '/api/settings') return json(200, { dol: { timeZone: 'America/New_York' } });
+		if (url === '/api/settings')
+			return json(200, { dol: { timeZone: 'America/New_York' }, ...settings });
 		if (url.endsWith('/applied')) return onApplied();
 		if (url.endsWith('/status') && JSON.parse(String(init?.body)).statusId === applied.id)
 			return onMoveToApplied();
@@ -448,6 +451,67 @@ describe('Pipeline', () => {
 		expect(await screen.findByText('12d quiet')).toHaveAttribute('data-tone', 'warn');
 		expect(screen.getByText('12d quiet')).toHaveAttribute('title', 'Last contact Oct 29, 2025');
 		expect(screen.getByText('3d quiet')).not.toHaveAttribute('data-tone', 'warn');
+	});
+
+	/** A Rejected job on screen: Show closed on, its group expanded. */
+	async function showRejected() {
+		mount();
+		await screen.findByText('Applied Job');
+		await userEvent.click(closedSwitch());
+		await userEvent.click(screen.getByRole('button', { name: /Rejected/ }));
+		await screen.findByText('Rejected Job');
+	}
+
+	it('a closed job shows days quiet by default, never in the warning tone', async () => {
+		mockApi([
+			job(1, 'Applied Job', applied),
+			job(2, 'Rejected Job', rejected, {
+				daysQuiet: 30,
+				lastContact: '2025-10-10',
+				closedOn: '2025-10-30',
+			}),
+		]);
+		await showRejected();
+		const badge = screen.getByText('30d quiet');
+		expect(badge).not.toHaveAttribute('data-tone');
+		expect(badge).toHaveAttribute('title', 'Last contact Oct 10, 2025');
+	});
+
+	it('set to days since closed, a closed job counts from its closing day', async () => {
+		fakeTime();
+		vi.setSystemTime(new Date('2026-11-09T17:00:00Z'));
+		mockApi(
+			[
+				job(1, 'Applied Job', applied),
+				job(2, 'Rejected Job', rejected, { daysQuiet: 30, closedOn: '2026-10-30' }),
+			],
+			undefined,
+			undefined,
+			[],
+			{ pipeline: { startStatusId: null, closedQuiet: 'closed' } },
+		);
+		await showRejected();
+		const badge = await screen.findByText('closed 10d ago');
+		expect(badge).toHaveAttribute('title', 'Closed Oct 30');
+		expect(screen.queryByText('30d quiet')).toBeNull();
+		vi.useRealTimers();
+	});
+
+	it('set to nothing, a closed job has no badge and an open one keeps its own', async () => {
+		mockApi(
+			[
+				job(1, 'Applied Job', applied, { daysQuiet: 4 }),
+				job(2, 'Rejected Job', rejected, { daysQuiet: 30, closedOn: '2026-10-30' }),
+			],
+			undefined,
+			undefined,
+			[],
+			{ pipeline: { startStatusId: null, closedQuiet: 'off' } },
+		);
+		await showRejected();
+		expect(screen.getByText('4d quiet')).toBeInTheDocument();
+		await vi.waitFor(() => expect(screen.queryByText('30d quiet')).toBeNull());
+		expect(screen.queryByText(/^closed \d+d ago$/)).toBeNull();
 	});
 
 	it('clicking a row opens the job panel', async () => {
