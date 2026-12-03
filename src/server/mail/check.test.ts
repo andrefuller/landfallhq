@@ -26,7 +26,7 @@ import { resumeFileName } from '../drafts/resume.js';
 import { gmailClient } from '../google/gmail.js';
 import { GoogleHttpError, type GoogleReq } from '../google/request.js';
 import type { Deps } from '../http/context.js';
-import { createJob, statusByRole } from '../jobs/repo.js';
+import { createJob, setStatus, statusByRole } from '../jobs/repo.js';
 import { createSecretStore } from '../secrets.js';
 import { saveVersion } from '../tailor/versions.js';
 import { fixture, rawMessage, stripJobs } from '../test/eml.js';
@@ -1749,6 +1749,42 @@ describe('checkMail: Gmail drafts left by a deleted or closed job (final review 
 			{ actor: 'app', gmailDraftId: 'd-left', via: 'job_closed', outcome: 'deleted' },
 			{ actor: 'app', gmailDraftId: 'd-gone', via: 'job_closed', outcome: 'already_gone' },
 		]);
+	});
+
+	it('a closed job’s draft sent before the app could delete it is marked sent', async () => {
+		const s = setup();
+		const { jobId, kim } = withAcme(s);
+		const id = addDraft(s, jobId, kim, { subject: 'Re: Acme Update', kind: 'thank_you' });
+		// They send it from Gmail, then mark the job rejected before the next check.
+		setStatus(s.db, jobId, statusByRole(s.db, 'rejected').id, 'manual', NOW);
+		expect(draftState(s, id)).toBe('dismissed');
+		s.box.sent = ['s2'];
+		s.box.mail = {
+			s2: sentEml('kim@acme.com', 'Re: Acme Update', 'Thank you for letting me know.'),
+		};
+		s.box.labels = { s2: ['SENT'] };
+		expect(await s.full()).toMatchObject({ drafts_sent: 1 });
+		expect(s.lists()).toContain('in:sent to:kim@acme.com after:2026/11/07');
+		expect(row(s, id)).toMatchObject({
+			state: 'sent',
+			sentMessageId: 's2',
+			gmailDraftId: null,
+			leftover: null,
+		});
+		expect(s.db.select().from(draftRemoval).all()).toEqual([]);
+	});
+
+	it('a closed job’s draft deleted rather than sent stays dismissed', async () => {
+		const s = setup();
+		const { jobId, kim } = withAcme(s);
+		const id = addDraft(s, jobId, kim);
+		setStatus(s.db, jobId, statusByRole(s.db, 'rejected').id, 'manual', NOW);
+		s.box.sent = ['s3'];
+		s.box.mail = { s3: sentEml('kim@acme.com', 'Something else entirely') };
+		s.box.labels = { s3: ['SENT'] };
+		await s.full();
+		expect(row(s, id)).toMatchObject({ state: 'dismissed', gmailDraftId: null });
+		expect(s.db.select().from(draftRemoval).all()).toEqual([]);
 	});
 
 	it('keeps a draft queued when Gmail fails for another reason', async () => {
