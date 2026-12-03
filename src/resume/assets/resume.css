@@ -494,6 +494,10 @@
 		margin-top: 0.3rem;
 	}
 
+	.resume-role-bullets li {
+		break-inside: avoid;
+	}
+
 	.resume-role-bullets > li + li {
 		margin-top: 0.2rem;
 	}
@@ -533,10 +537,6 @@
 
 	/* Every section but Experience is short: kept whole, on the next page if it doesn't fit. */
 	.resume-section:not(:has(.resume-experience-list)) {
-		break-inside: avoid;
-	}
-
-	.resume-role-bullets li {
 		break-inside: avoid;
 	}
 
