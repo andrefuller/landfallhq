@@ -27,12 +27,11 @@ cp .env.example .env && scripts/key init
 pnpm dev
 ```
 
-On Linux, or Windows with WSL, there's no Keychain. Put a key in `.env` (see [Install and run](docs/install.md)), then export it before `pnpm dev`:
+On Linux, or Windows with WSL, there's no Keychain, so `pnpm dev` reads the key from `.env` instead (see [Install and run](docs/install.md) for making one):
 
 ```sh
 pnpm install
 cp .env.example .env   # then paste a key after LANDFALL_SECRET_KEY=
-set -a; . ./.env; set +a
 pnpm dev
 ```
 
