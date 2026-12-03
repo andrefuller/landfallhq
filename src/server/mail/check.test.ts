@@ -1175,6 +1175,50 @@ describe('checkMail: sent mail (Task 8)', () => {
 		expect(dols(s)).toEqual([]);
 	});
 
+	it('mail to a contact on a closed job is added to its activity, with no DOL row', async () => {
+		const s = setup();
+		const { jobId, kim } = withAcme(s);
+		setStatus(s.db, jobId, statusByRole(s.db, 'rejected').id, 'manual', NOW - 3_600_000);
+		s.box.history = { added: ['s1'], historyId: '200' };
+		s.box.mail = {
+			s1: sentEml('kim@acme.com', 'Re: Acme Update', 'Thank you for letting me know.'),
+		};
+		s.box.labels = { s1: ['SENT'] };
+		expect(await s.full()).toMatchObject({ sent: 1 });
+		expect(interactions(s)).toMatchObject([
+			{
+				jobId,
+				contactId: kim,
+				kind: 'email',
+				direction: 'outbound',
+				summary: 'Re: Acme Update',
+				gmailMessageId: 's1',
+			},
+		]);
+		expect(dols(s)).toEqual([]);
+		// Seen again (overlapping history): still one.
+		await s.full();
+		expect(interactions(s)).toHaveLength(1);
+	});
+
+	it('an open job the contact is on wins over a closed one', async () => {
+		const s = setup();
+		const { jobId: closedJob, kim } = withAcme(s);
+		setStatus(s.db, closedJob, statusByRole(s.db, 'rejected').id, 'manual', NOW - 3_600_000);
+		const openJob = createJob(
+			s.db,
+			{ company: 'Globex', website: 'https://globex.example', title: 'Platform Engineer' },
+			NOW - 86_400_000,
+		).id;
+		s.db.insert(jobContact).values({ jobId: openJob, contactId: kim }).run();
+		s.box.history = { added: ['s1'], historyId: '200' };
+		s.box.mail = { s1: sentEml('kim@acme.com', 'Quick question') };
+		s.box.labels = { s1: ['SENT'] };
+		await s.full();
+		expect(interactions(s)).toMatchObject([{ jobId: openJob, contactId: kim }]);
+		expect(dols(s)).toMatchObject([{ jobId: openJob, state: 'suggested' }]);
+	});
+
 	it('a message in a job’s thread to no contact on that job suggests no DOL row', async () => {
 		const s = setup();
 		const { jobId, kim } = withAcme(s);
