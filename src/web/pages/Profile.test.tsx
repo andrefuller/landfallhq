@@ -1155,6 +1155,7 @@ describe('Import review', () => {
 		});
 		// "Saved" is announced.
 		expect(within(card).getByRole('status')).toHaveTextContent('Saved');
+		expect(within(card).getByRole('status')).toHaveAttribute('data-pulse', 'ok');
 	});
 
 	it('Contact details: a failed load offers Retry, which loads them', async () => {
@@ -1241,5 +1242,81 @@ describe('Import review', () => {
 		expect(within(kept).queryByText('Swap-in candidate')).toBeNull();
 		expect(within(spare).getByText('Swap-in candidate')).toBeInTheDocument();
 		expect(screen.getAllByText('On resume')).toHaveLength(2);
+	});
+});
+
+describe('Profile responds at once and confirms', () => {
+	const chip = (text: string) => screen.getByText(text).closest('li') as HTMLElement;
+
+	it('an added fact flashes once it shows up', async () => {
+		const rust = fact('skill', { text: 'Rust' });
+		let added = false;
+		mockRoutes({
+			'GET /api/profile': () => ({ facts: added ? [...facts, rust] : facts }),
+			'POST /api/profile/facts': () => {
+				added = true;
+				return json(201, rust);
+			},
+		});
+		renderPage();
+		await userEvent.click(await screen.findByRole('button', { name: 'Add skill' }));
+		await userEvent.type(screen.getByLabelText('Text'), 'Rust');
+		await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+		await waitFor(() => expect(chip('Rust')).toHaveAttribute('data-pulse', 'ok'));
+		expect(chip('TypeScript')).not.toHaveAttribute('data-pulse');
+	});
+
+	it('an edited fact flashes once saved', async () => {
+		mockRoutes({
+			'GET /api/profile': () => ({ facts }),
+			[`PATCH /api/profile/facts/${facts[2]?.id}`]: () => facts[2],
+		});
+		renderPage();
+		await userEvent.click(await screen.findByRole('button', { name: 'Actions for TypeScript' }));
+		await userEvent.click(await screen.findByRole('menuitem', { name: 'Edit' }));
+		await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+		await waitFor(() => expect(chip('TypeScript')).toHaveAttribute('data-pulse', 'ok'));
+	});
+
+	it('Delete folds the fact away at once, and brings it back with a note if it fails', async () => {
+		let release: () => void = () => {};
+		const gate = new Promise<void>((r) => {
+			release = r;
+		});
+		mockRoutes({
+			'GET /api/profile': () => ({ facts }),
+			[`DELETE /api/profile/facts/${facts[2]?.id}`]: async () => {
+				await gate;
+				return json(500, { error: 'internal' });
+			},
+		});
+		renderPage();
+		await userEvent.click(await screen.findByRole('button', { name: 'Actions for TypeScript' }));
+		await userEvent.click(await screen.findByRole('menuitem', { name: 'Delete' }));
+		expect(chip('TypeScript')).toHaveAttribute('aria-hidden', 'true');
+		release();
+		expect(await screen.findByText("Couldn't delete that.")).toHaveAttribute('role', 'alert');
+		expect(chip('TypeScript')).not.toHaveAttribute('aria-hidden');
+	});
+
+	it('About me Save says Saving… while it saves, and the text flashes once saved', async () => {
+		let release: () => void = () => {};
+		const gate = new Promise<void>((r) => {
+			release = r;
+		});
+		mockRoutes({
+			'GET /api/profile': () => ({ facts }),
+			'PUT /api/profile/about': async () => {
+				await gate;
+				return { facts };
+			},
+		});
+		renderPage();
+		await userEvent.click(await screen.findByRole('button', { name: 'Edit About me' }));
+		await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+		expect(screen.getByRole('button', { name: 'Saving…' })).toBeDisabled();
+		release();
+		await waitFor(() => expect(screen.queryByRole('textbox', { name: 'About me' })).toBeNull());
+		expect(screen.getByText('I like small teams')).toHaveAttribute('data-pulse', 'ok');
 	});
 });

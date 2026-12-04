@@ -78,6 +78,8 @@ The pipeline is the list of every job you track, grouped by status. Each job ope
 - **Stays, unlinked:** contacts, their emails and calls, tasks, mail and logged DOL entries.
 - To keep the history, move the job to Withdrawn or Rejected and hide that status in **Settings → Statuses**.
 
+In **Settings → Statuses**, a move, rename, **Hidden** or **End state** shows at once and the status flashes green once it's saved; a change that can't be saved goes back with a note. **Delete** takes a status away at once and brings it back with the reason (such as jobs still in it) if it can't go.
+
 **Delete** on a round removes it with its prep notes and brief, its app-made Calendar event and its unconfirmed DOL suggestions. A recruiter's invite and logged DOL entries stay; other rounds are renumbered. To keep it, set it to Cancelled instead.
 
 </details>

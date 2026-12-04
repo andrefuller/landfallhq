@@ -19,6 +19,8 @@ export type OfferColumnsProps = {
 	baseline: OfferItem | null;
 	today: string;
 	menu: (o: OfferItem) => ReactNode;
+	/** Just saved: its column (or card) flashes once. */
+	pulsing?: (o: OfferItem) => boolean;
 };
 
 type Which = 'firstYear' | 'averageYear';

@@ -1,4 +1,5 @@
 import { Fragment } from 'react';
+import { pulseClass } from '@/lib/fold';
 import type { OfferItem } from '../../../shared/api';
 import { formatDollars } from '../../../shared/offers';
 import {
@@ -15,7 +16,7 @@ import {
 
 /** Phone: a card per offer with its totals and answer-by, then one compact row per line. */
 export function OfferCards(props: OfferColumnsProps) {
-	const { current, baseline, menu } = props;
+	const { current, baseline, menu, pulsing } = props;
 	const cols = columnsOf(props);
 	const cmp = compare(props);
 	const muted = (o: OfferItem) => (current.includes(o) ? '' : 'text-muted-foreground');
@@ -29,7 +30,11 @@ export function OfferCards(props: OfferColumnsProps) {
 				{cols.map((o) => {
 					const a = cmp.answerBy(o);
 					return (
-						<div key={o.id} className={`min-w-0 rounded-lg border border-border p-g13 ${muted(o)}`}>
+						<div
+							key={o.id}
+							data-pulse={pulsing?.(o) ? 'ok' : undefined}
+							className={`min-w-0 rounded-lg border border-border p-g13 ${muted(o)} ${pulsing?.(o) ? pulseClass : ''}`}
+						>
 							<div className="flex items-start justify-between gap-g5">
 								<div className="min-w-0">
 									<b className="block truncate text-body font-semibold">{columnName(o)}</b>

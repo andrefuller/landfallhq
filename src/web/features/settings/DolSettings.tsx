@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Field, selectCls } from '@/components/form';
 import { LoadError, Loading } from '@/components/load-error';
+import { SaveNote } from '@/components/save-note';
 import { SectionCard } from '@/components/section-card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -258,13 +259,9 @@ export function DolSettings() {
 					)}
 					<div className="flex items-center gap-g13 sm:col-span-2">
 						<Button type="submit" className="h-11 md:h-9" disabled={state === 'saving'}>
-							Save DOL settings
+							{state === 'saving' ? 'Saving…' : 'Save DOL settings'}
 						</Button>
-						{state === 'saved' && (
-							<span role="status" className="text-body text-muted-foreground">
-								DOL settings saved.
-							</span>
-						)}
+						<SaveNote state={state} saved="DOL settings saved." />
 					</div>
 				</form>
 			</div>

@@ -44,6 +44,8 @@ Bullets that aren't in your latest resume import (LinkedIn-only, added by hand, 
 
 **Older roles**: edit a role on your profile and set **On resumes** to **Only when relevant** (it shows a **When relevant** tag). Such a role is left off the base resume, and tailoring adds it only when it helps that job, such as startup or from-scratch work the posting asks for. On the Resume tab every role has an **On this resume** checkbox, so you can add or remove any role on one resume; a role left off counts no issues. Roles set to **Always** are never dropped by the AI.
 
+On your profile, a fact you add, edit, move or put on resumes flashes green once it's saved, and **Delete** folds it away at once (it comes back with a note if it can't be deleted). Save buttons there and in Settings say **Saving…** while they save.
+
 **Projects** is an optional section. Add projects on your profile (a name and a description). For each job the AI shows only the ones that help, most relevant first, lightly reworded, and each description is checked against its own project like a bullet. In the review, tick a project to show it or untick it to leave it out, and **Edit** its text. Nothing is printed when no project is shown. Versions from before projects show only projects from your resume import.
 
 If you close the review with unsaved edits, it asks before discarding them.

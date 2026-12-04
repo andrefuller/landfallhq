@@ -13,7 +13,8 @@ export function SaveNote({
 }: {
 	state: SaveState;
 	saved?: string;
-	failed: string;
+	/** For forms that show their own error elsewhere, leave it out. */
+	failed?: string;
 }) {
 	if (state === 'saved')
 		return (
@@ -25,7 +26,7 @@ export function SaveNote({
 				{saved}
 			</span>
 		);
-	if (state === 'error')
+	if (state === 'error' && failed)
 		return (
 			<span role="alert" className="text-body text-destructive">
 				{failed}
