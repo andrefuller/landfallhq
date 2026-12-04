@@ -3,6 +3,7 @@ import { RefreshCwIcon } from 'lucide-react';
 import { SectionCard } from '@/components/section-card';
 import { Button } from '@/components/ui/button';
 import { useDol } from '@/lib/dol';
+import { pulseClass } from '@/lib/fold';
 import type { AiProvider, AiTask, AiTaskSetting, ModelList } from '../../../../shared/ai';
 import { AI_TASKS } from '../../../../shared/ai-values';
 import type { Settings } from '../../../../shared/api';
@@ -90,7 +91,15 @@ export function TaskModels({
 							</p>
 						)}
 						<div className="flex items-center gap-g8">
-							<span role="status" className="mr-auto text-muted-foreground text-body">
+							{/* Always there, so screen readers hear each change; it flashes when all is saved. */}
+							<span
+								role="status"
+								data-pulse={dirty === 0 && state === 'saved' ? 'ok' : undefined}
+								className={cn(
+									'mr-auto rounded-md text-muted-foreground text-body',
+									dirty === 0 && state === 'saved' && `px-g5 ${pulseClass}`,
+								)}
+							>
 								{status}
 							</span>
 							<Button
@@ -107,7 +116,7 @@ export function TaskModels({
 								className="h-11 md:h-9"
 								disabled={dirty === 0 || busy || state === 'saving'}
 							>
-								Save
+								{state === 'saving' ? 'Saving…' : 'Save'}
 							</Button>
 						</div>
 					</div>

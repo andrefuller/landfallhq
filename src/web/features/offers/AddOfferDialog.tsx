@@ -30,7 +30,8 @@ export function AddOfferDialog({
 	/** Jobs that already have an offer. */
 	takenJobIds?: number[];
 	onClose: () => void;
-	onSaved: () => void;
+	/** With the new offer's id. */
+	onSaved: (id: number) => void;
 }) {
 	const [picked, setPicked] = useState<{ id: number; label: string } | null>(job ?? null);
 	const [jobs, setJobs] = useState<JobListItem[]>([]);
@@ -56,12 +57,17 @@ export function AddOfferDialog({
 				jobLabel={picked.label}
 				onCancel={onClose}
 				onSave={async (body: OfferPatch) => {
+					let created: { id: number };
 					try {
-						await api.send('POST', '/api/offers', { kind: 'offer', jobId: picked.id, ...body });
+						created = await api.send<{ id: number }>('POST', '/api/offers', {
+							kind: 'offer',
+							jobId: picked.id,
+							...body,
+						});
 					} catch (err) {
 						throw offerSaveError(err, 'offer');
 					}
-					onSaved();
+					onSaved(created.id);
 				}}
 			/>
 		);

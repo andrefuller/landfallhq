@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { pulseClass } from '@/lib/fold';
 import type { OfferItem } from '../../../shared/api';
 import { formatDollars } from '../../../shared/offers';
 import { CompanyLogo } from '../../components/CompanyLogo';
@@ -18,7 +19,7 @@ const good = 'font-semibold text-ok';
 
 /** Desktop: one column per offer, the baseline first and the past offers greyed after the current ones. */
 export function OfferTable(props: OfferColumnsProps) {
-	const { current, baseline, menu } = props;
+	const { current, baseline, menu, pulsing } = props;
 	const cols = columnsOf(props);
 	const cmp = compare(props);
 	const muted = (o: OfferItem) => (current.includes(o) ? '' : 'text-muted-foreground');
@@ -33,7 +34,8 @@ export function OfferTable(props: OfferColumnsProps) {
 							<th
 								key={o.id}
 								scope="col"
-								className={`min-w-44 p-g13 text-right align-bottom font-normal ${muted(o)}`}
+								data-pulse={pulsing?.(o) ? 'ok' : undefined}
+								className={`min-w-44 p-g13 text-right align-bottom font-normal ${muted(o)} ${pulsing?.(o) ? pulseClass : ''}`}
 							>
 								<div className="flex items-start justify-end gap-g8">
 									{o.job && <CompanyLogo name={o.job.company} logoUrl={o.job.logoUrl} />}

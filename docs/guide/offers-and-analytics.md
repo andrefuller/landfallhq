@@ -11,6 +11,7 @@ Compare offers side by side, and see your search in numbers. Both are in the ☰
 - Offers on jobs in an end status leave the table. **Show past offers** brings them back.
 - Adding an offer moves the job to Offer, forward only and never out of an end status.
 - **Things to weigh** asks the AI for points to think about. It never recommends or ranks an offer.
+- An offer you add or edit flashes green in the table once it's saved. **Delete** takes it off the table at once, and puts it back with a note if it can't be deleted.
 
 <details>
 <summary><b>How totals are worked out</b></summary>

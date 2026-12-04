@@ -1,6 +1,9 @@
 import { BadgeCheckIcon, PencilIcon, PlusIcon, Trash2Icon } from 'lucide-react';
+import { m } from 'motion/react';
+import { createContext, type ReactNode, useContext } from 'react';
 import { EditDot, FACT_EDIT } from '@/components/edit-dot';
 import { Button } from '@/components/ui/button';
+import { foldMotion, pulseClass } from '@/lib/fold';
 import type { FactRow } from '../../../shared/api';
 
 export type Handlers = {
@@ -50,3 +53,36 @@ export const AddButton = ({ label, onClick }: { label: string; onClick: () => vo
 		<span className="hidden md:inline">Add</span>
 	</Button>
 );
+
+/** Facts being deleted (folding away) and just saved (flashing), from the Profile page. */
+export const FactMotion = createContext<{
+	leaving: ReadonlySet<number>;
+	pulsing: (id: number) => boolean;
+	still: boolean;
+}>({ leaving: new Set(), pulsing: () => false, still: true });
+
+/** One fact's row (a `li` in a list, else a `div`): folds away while deleted, flashes once saved. */
+export function Fact({
+	id,
+	as = 'div',
+	className,
+	children,
+}: {
+	id: number;
+	as?: 'div' | 'li';
+	className?: string;
+	children: ReactNode;
+}) {
+	const { leaving, pulsing, still } = useContext(FactMotion);
+	const Row = as === 'li' ? m.li : m.div;
+	const flash = pulsing(id);
+	return (
+		<Row
+			{...foldMotion(leaving.has(id), still)}
+			data-pulse={flash ? 'ok' : undefined}
+			className={`overflow-hidden ${className ?? ''} ${flash ? pulseClass : ''}`}
+		>
+			{children}
+		</Row>
+	);
+}

@@ -419,3 +419,107 @@ describe('Offers page editing', () => {
 		expect(await screen.findByRole('menuitem', { name: 'Remove' })).toBeInTheDocument();
 	});
 });
+
+describe('Offers page responds and confirms', () => {
+	const header = (name: RegExp) =>
+		within(screen.getByRole('table')).getByRole('columnheader', { name });
+
+	it("an edited offer's column flashes once the save lands", async () => {
+		mockRoutes({
+			'GET /api/offers': () => response(),
+			'PATCH /api/offers/1': () => ({}),
+		});
+		render(<Offers />, inRouter());
+		await screen.findByRole('table');
+		expect(header(/Northwind/)).not.toHaveAttribute('data-pulse');
+		await userEvent.click(
+			within(screen.getByRole('table')).getByRole('button', { name: 'Actions for Northwind' }),
+		);
+		await userEvent.click(await screen.findByRole('menuitem', { name: 'Edit' }));
+		await userEvent.clear(screen.getByLabelText('PTO (days)'));
+		await userEvent.type(screen.getByLabelText('PTO (days)'), '22');
+		await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+		await waitFor(() => expect(header(/Northwind/)).toHaveAttribute('data-pulse', 'ok'));
+		expect(header(/Ridgeline/)).not.toHaveAttribute('data-pulse');
+	});
+
+	it("a new offer's column flashes when it arrives", async () => {
+		let added = false;
+		const fabrikam = {
+			...ridgeline,
+			id: 9,
+			jobId: 7,
+			job: { ...ridgeline.job, id: 7, company: 'Fabrikam' },
+		} as typeof ridgeline;
+		mockRoutes({
+			'GET /api/offers': () =>
+				response(added ? { offers: [northwind, ridgeline, fabrikam] } : undefined),
+			'GET /api/jobs': () => ({
+				jobs: [{ id: 7, title: 'Staff Designer', company: { id: 7, name: 'Fabrikam' } }],
+			}),
+			'POST /api/offers': () => {
+				added = true;
+				return json(201, { id: 9 });
+			},
+		});
+		render(<Offers />, inRouter());
+		await screen.findByRole('table');
+		await userEvent.click(screen.getByRole('button', { name: 'Add offer' }));
+		await userEvent.type(await screen.findByLabelText('Search jobs'), 'fabrikam');
+		await userEvent.click(await screen.findByRole('button', { name: /Staff Designer/ }));
+		await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+		await waitFor(() => expect(header(/Fabrikam/)).toHaveAttribute('data-pulse', 'ok'));
+	});
+
+	it('Delete takes the offer away at once, without waiting in the dialog', async () => {
+		let release: () => void = () => {};
+		const gate = new Promise<void>((r) => {
+			release = r;
+		});
+		let gone = false;
+		mockRoutes({
+			'GET /api/offers': () => response(gone ? { offers: [ridgeline] } : undefined),
+			'DELETE /api/offers/1': async () => {
+				await gate;
+				gone = true;
+				return json(204, null);
+			},
+		});
+		render(<Offers />, inRouter());
+		await screen.findByRole('table');
+		await userEvent.click(
+			within(screen.getByRole('table')).getByRole('button', { name: 'Actions for Northwind' }),
+		);
+		await userEvent.click(await screen.findByRole('menuitem', { name: 'Delete' }));
+		await userEvent.click(
+			within(await screen.findByRole('dialog')).getByRole('button', { name: 'Delete offer' }),
+		);
+		expect(screen.queryByRole('dialog')).toBeNull();
+		expect(screen.queryByText('Northwind')).toBeNull();
+		release();
+		// Once the reload is in, it stays gone.
+		await waitFor(() => expect(gone).toBe(true));
+		await waitFor(() => expect(header(/Ridgeline/)).toBeInTheDocument());
+		expect(screen.queryByText('Northwind')).toBeNull();
+	});
+
+	it('a delete that fails brings the offer back and says so', async () => {
+		mockRoutes({
+			'GET /api/offers': () => response(),
+			'DELETE /api/offers/1': () => json(500, { error: 'internal' }),
+		});
+		render(<Offers />, inRouter());
+		await screen.findByRole('table');
+		await userEvent.click(
+			within(screen.getByRole('table')).getByRole('button', { name: 'Actions for Northwind' }),
+		);
+		await userEvent.click(await screen.findByRole('menuitem', { name: 'Delete' }));
+		await userEvent.click(
+			within(await screen.findByRole('dialog')).getByRole('button', { name: 'Delete offer' }),
+		);
+		expect(await screen.findByRole('alert')).toHaveTextContent(
+			"Couldn't delete the offer from Northwind. Try again.",
+		);
+		expect(header(/Northwind/)).toBeInTheDocument();
+	});
+});

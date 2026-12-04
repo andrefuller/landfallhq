@@ -1,5 +1,5 @@
 import { PencilIcon, PlusIcon } from 'lucide-react';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { ActionMenu } from '@/components/action-menu';
 import { LoadError, Loading } from '@/components/load-error';
@@ -7,6 +7,7 @@ import { SectionCard } from '@/components/section-card';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import { api } from '@/lib/api';
+import { pulseClass, useFold, usePulses } from '@/lib/fold';
 import type {
 	ContactImport,
 	FactDraft,
@@ -20,6 +21,7 @@ import { ContactCard } from '../features/profile/ContactCard';
 import { ExperienceCard } from '../features/profile/ExperienceCard';
 import { FactDialog } from '../features/profile/FactDialog';
 import { FactRowsCard } from '../features/profile/FactRowsCard';
+import { FactMotion } from '../features/profile/fact-card-parts';
 import { type CompanyPick, ImportReviewSheet, type Picked } from '../features/profile/ImportReview';
 import { ImportBanner } from '../features/profile/ImportStatus';
 import { type ImportError, useImportJob } from '../features/profile/import-job';
@@ -43,6 +45,14 @@ export function Profile() {
 	const [applyError, setApplyError] = useState('');
 	const [busy, setBusy] = useState(false);
 	const [error, setError] = useState('');
+	const [savingAbout, setSavingAbout] = useState(false);
+	// Facts being deleted fold away at once; saved ones (and About me) flash once.
+	const { leaving, fold, unfold, still } = useFold<number>();
+	const { pulses, pulsing, pulse } = usePulses<number | 'about'>();
+	const motion = useMemo(
+		() => ({ leaving, pulsing: (id: number) => pulses.has(id), still }),
+		[leaving, pulses, still],
+	);
 	const resumeInput = useRef<HTMLInputElement>(null);
 	const linkedinInput = useRef<HTMLInputElement>(null);
 	// The import lives in the app shell, so it survives leaving this page mid-read.
@@ -83,14 +93,17 @@ export function Profile() {
 	}, [retry]);
 
 	async function save(draft: FactDraft) {
+		let id: number;
 		if (dialog?.mode === 'edit') {
 			await api.send('PATCH', `/api/profile/facts/${dialog.fact.id}`, { draft });
+			id = dialog.fact.id;
 		} else {
 			const parentId = dialog?.mode === 'bullet' ? dialog.role.id : undefined;
-			await api.send('POST', '/api/profile/facts', { draft, parentId });
+			id = (await api.send<FactRow>('POST', '/api/profile/facts', { draft, parentId })).id;
 		}
 		setDialog(null);
 		await retry();
+		pulse(id);
 	}
 
 	async function move(bullet: FactRow, parentId: number) {
@@ -101,6 +114,7 @@ export function Profile() {
 				parentId,
 			});
 			await refresh();
+			pulse(bullet.id);
 		} catch {
 			setError("Couldn't move that bullet.");
 		}
@@ -111,19 +125,24 @@ export function Profile() {
 		try {
 			await api.send('POST', `/api/profile/facts/${fact.id}/use-on-resumes`);
 			await refresh();
+			pulse(fact.id);
 		} catch {
 			setError("Couldn't change which one is on resumes.");
 		}
 	}
 
+	/** Folds the fact away now; it comes back if the server says no. */
 	async function remove(fact: FactRow) {
 		setError('');
+		fold(fact.id);
 		try {
 			await api.send('DELETE', `/api/profile/facts/${fact.id}`);
-			await refresh();
 		} catch {
+			unfold(fact.id);
 			setError("Couldn't delete that.");
+			return;
 		}
+		await refresh().catch(() => {});
 	}
 
 	async function saveCompany(name: string, location: string, positioning: string) {
@@ -138,11 +157,15 @@ export function Profile() {
 
 	async function saveAbout() {
 		setError('');
+		setSavingAbout(true);
 		try {
 			load(await api.send<ProfileResponse>('PUT', '/api/profile/about', { text: about }));
 			setEditingAbout(false);
+			pulse('about');
 		} catch {
 			setError("Couldn't save About me.");
+		} finally {
+			setSavingAbout(false);
 		}
 	}
 
@@ -310,124 +333,135 @@ export function Profile() {
 				</p>
 			)}
 			{facts && (
-				<div className="mt-g21 grid gap-g21">
-					<ContactCard key={contactLoads} />
-					<SectionCard
-						title="About me"
-						info="Used by fit scores and prep briefs, alongside your experience."
-						infoLabel="What About me is used for"
-						actions={
-							!editingAbout && (
-								<Button
-									variant="ghost"
-									size="icon"
-									className="size-11 md:size-8"
-									aria-label="Edit About me"
-									onClick={() => {
-										setAbout(aboutText);
-										setEditingAbout(true);
-									}}
-								>
-									<PencilIcon aria-hidden />
-								</Button>
-							)
-						}
-						footer={
-							editingAbout && (
-								<div className="flex gap-g8">
-									<Button className="h-11 md:h-9" onClick={() => void saveAbout()}>
-										Save
-									</Button>
+				<FactMotion.Provider value={motion}>
+					<div className="mt-g21 grid gap-g21">
+						<ContactCard key={contactLoads} />
+						<SectionCard
+							title="About me"
+							info="Used by fit scores and prep briefs, alongside your experience."
+							infoLabel="What About me is used for"
+							actions={
+								!editingAbout && (
 									<Button
 										variant="ghost"
-										className="h-11 md:h-9"
-										onClick={() => setEditingAbout(false)}
+										size="icon"
+										className="size-11 md:size-8"
+										aria-label="Edit About me"
+										onClick={() => {
+											setAbout(aboutText);
+											setEditingAbout(true);
+										}}
 									>
-										Cancel
+										<PencilIcon aria-hidden />
 									</Button>
-								</div>
-							)
-						}
-					>
-						<div className="px-g21 py-g13 text-body">
-							{editingAbout ? (
-								<Textarea
-									aria-label="About me"
-									rows={5}
-									value={about}
-									onChange={(e) => setAbout(e.target.value)}
-								/>
-							) : aboutText ? (
-								<p className="line-clamp-2 whitespace-pre-line md:line-clamp-none">{aboutText}</p>
-							) : (
-								<p className="text-muted-foreground">Not written yet</p>
-							)}
-						</div>
-					</SectionCard>
-					<ExperienceCard
-						facts={nonAbout.filter((f) => f.kind === 'role' || f.kind === 'bullet')}
-						empty={empty}
-						companies={companies}
-						onSaveCompany={saveCompany}
-						importMenu={importMenu('Import your profile')}
-						onAddRole={add('role')}
-						onMove={(b, roleId) => void move(b, roleId)}
-						onAddBullet={(role) => setDialog({ mode: 'bullet', role })}
-						{...cardActions}
-					/>
-					{!empty && <SkillsCard skills={of('skill')} onAdd={add('skill')} {...cardActions} />}
-					{!empty && (
-						<FactRowsCard
-							title="Education"
-							rows={of('education')}
-							addLabel="Add education"
-							onAdd={add('education')}
-							{...cardActions}
-						/>
-					)}
-					{of('project').length > 0 && (
-						<FactRowsCard
-							title="Projects"
-							rows={of('project')}
-							addLabel="Add project"
-							onAdd={add('project')}
-							{...cardActions}
-						/>
-					)}
-					{summaries.length > 0 && (
-						<FactRowsCard
-							title="Summary and headline"
-							rows={summaries}
-							showKind
-							menu={
-								<ActionMenu
-									label="Add summary or headline"
-									trigger={
-										<Button
-											variant="outline"
-											size="sm"
-											className="h-11 max-md:w-11 max-md:px-0 md:h-8"
-											aria-label="Add summary or headline"
-										>
-											<PlusIcon aria-hidden />
-											<span className="hidden md:inline">Add</span>
-										</Button>
-									}
-									groups={[
-										{
-											items: [
-												{ label: 'Summary', onSelect: add('summary') },
-												{ label: 'Headline', onSelect: add('headline') },
-											],
-										},
-									]}
-								/>
+								)
 							}
+							footer={
+								editingAbout && (
+									<div className="flex gap-g8">
+										<Button
+											className="h-11 md:h-9"
+											disabled={savingAbout}
+											onClick={() => void saveAbout()}
+										>
+											{savingAbout ? 'Saving…' : 'Save'}
+										</Button>
+										<Button
+											variant="ghost"
+											className="h-11 md:h-9"
+											onClick={() => setEditingAbout(false)}
+										>
+											Cancel
+										</Button>
+									</div>
+								)
+							}
+						>
+							<div className="px-g21 py-g13 text-body">
+								{editingAbout ? (
+									<Textarea
+										aria-label="About me"
+										rows={5}
+										value={about}
+										onChange={(e) => setAbout(e.target.value)}
+									/>
+								) : aboutText ? (
+									<p
+										data-pulse={pulsing('about') ? 'ok' : undefined}
+										className={`line-clamp-2 whitespace-pre-line rounded-md md:line-clamp-none ${pulsing('about') ? pulseClass : ''}`}
+									>
+										{aboutText}
+									</p>
+								) : (
+									<p className="text-muted-foreground">Not written yet</p>
+								)}
+							</div>
+						</SectionCard>
+						<ExperienceCard
+							facts={nonAbout.filter((f) => f.kind === 'role' || f.kind === 'bullet')}
+							empty={empty}
+							companies={companies}
+							onSaveCompany={saveCompany}
+							importMenu={importMenu('Import your profile')}
+							onAddRole={add('role')}
+							onMove={(b, roleId) => void move(b, roleId)}
+							onAddBullet={(role) => setDialog({ mode: 'bullet', role })}
 							{...cardActions}
-							onUseOnResumes={(f) => void chooseForResumes(f)}
 						/>
-					)}
-				</div>
+						{!empty && <SkillsCard skills={of('skill')} onAdd={add('skill')} {...cardActions} />}
+						{!empty && (
+							<FactRowsCard
+								title="Education"
+								rows={of('education')}
+								addLabel="Add education"
+								onAdd={add('education')}
+								{...cardActions}
+							/>
+						)}
+						{of('project').length > 0 && (
+							<FactRowsCard
+								title="Projects"
+								rows={of('project')}
+								addLabel="Add project"
+								onAdd={add('project')}
+								{...cardActions}
+							/>
+						)}
+						{summaries.length > 0 && (
+							<FactRowsCard
+								title="Summary and headline"
+								rows={summaries}
+								showKind
+								menu={
+									<ActionMenu
+										label="Add summary or headline"
+										trigger={
+											<Button
+												variant="outline"
+												size="sm"
+												className="h-11 max-md:w-11 max-md:px-0 md:h-8"
+												aria-label="Add summary or headline"
+											>
+												<PlusIcon aria-hidden />
+												<span className="hidden md:inline">Add</span>
+											</Button>
+										}
+										groups={[
+											{
+												items: [
+													{ label: 'Summary', onSelect: add('summary') },
+													{ label: 'Headline', onSelect: add('headline') },
+												],
+											},
+										]}
+									/>
+								}
+								{...cardActions}
+								onUseOnResumes={(f) => void chooseForResumes(f)}
+							/>
+						)}
+					</div>
+				</FactMotion.Provider>
 			)}
 			{dialog && (
 				<FactDialog

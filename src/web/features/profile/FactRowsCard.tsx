@@ -1,7 +1,7 @@
 import { RowActions } from '@/components/row-actions';
 import { SectionCard } from '@/components/section-card';
 import type { FactRow } from '../../../shared/api';
-import { AddButton, dot, editDelete, type Handlers, OnResume } from './fact-card-parts';
+import { AddButton, dot, editDelete, Fact, type Handlers, OnResume } from './fact-card-parts';
 import { factLabel, years } from './fact-label';
 
 /** Education, Projects, and Summary and headline: one row per fact. */
@@ -34,7 +34,7 @@ export function FactRowsCard({
 			}
 		>
 			{rows.map((f) => (
-				<div key={f.id} className="group flex items-start gap-g8 px-g21 py-g13">
+				<Fact key={f.id} id={f.id} className="group flex items-start gap-g8 px-g21 py-g13">
 					<span className="min-w-0 flex-1">
 						{showKind && (
 							<span className="block text-muted-foreground text-small capitalize">{f.kind}</span>
@@ -51,7 +51,7 @@ export function FactRowsCard({
 					{dot(f)}
 					{f.base && <OnResume />}
 					<RowActions name={factLabel(f)} actions={editDelete(f, handlers)} />
-				</div>
+				</Fact>
 			))}
 		</SectionCard>
 	);

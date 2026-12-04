@@ -13,6 +13,7 @@ import {
 	DialogTitle,
 } from '@/components/ui/dialog';
 import { api } from '@/lib/api';
+import { usePulses } from '@/lib/fold';
 import { getSettings, knownTimeZone } from '@/lib/settings';
 import type { OfferItem, OfferPatch } from '../../shared/api';
 import { AddOfferDialog } from '../features/offers/AddOfferDialog';
@@ -30,31 +31,16 @@ const btn = 'h-11 md:h-9';
 function DeleteOfferDialog({
 	offer,
 	onClose,
-	onDeleted,
+	onConfirm,
 }: {
 	offer: OfferItem;
 	onClose: () => void;
-	onDeleted: () => void;
+	/** Deleting doesn't wait here: the page takes the offer away and says if it fails. */
+	onConfirm: () => void;
 }) {
-	const [busy, setBusy] = useState(false);
-	const [error, setError] = useState('');
 	const baseline = offer.kind === 'baseline';
-
-	async function remove() {
-		setBusy(true);
-		setError('');
-		try {
-			await api.send('DELETE', `/api/offers/${offer.id}`);
-			setBusy(false);
-			onDeleted();
-		} catch {
-			setBusy(false);
-			setError(`Couldn't ${baseline ? 'remove' : 'delete'} this. Try again.`);
-		}
-	}
-
 	return (
-		<Dialog open onOpenChange={(o) => !o && !busy && onClose()}>
+		<Dialog open onOpenChange={(o) => !o && onClose()}>
 			<DialogContent>
 				<DialogHeader>
 					<DialogTitle>
@@ -62,22 +48,12 @@ function DeleteOfferDialog({
 					</DialogTitle>
 					<DialogDescription>This can't be undone.</DialogDescription>
 				</DialogHeader>
-				{error && (
-					<p role="alert" className="text-destructive text-body">
-						{error}
-					</p>
-				)}
 				<DialogFooter>
-					<Button variant="outline" className={btn} disabled={busy} onClick={onClose}>
+					<Button variant="outline" className={btn} onClick={onClose}>
 						Cancel
 					</Button>
-					<Button
-						variant="destructive"
-						className={btn}
-						disabled={busy}
-						onClick={() => void remove()}
-					>
-						{busy ? 'Deleting…' : baseline ? 'Remove baseline' : 'Delete offer'}
+					<Button variant="destructive" className={btn} onClick={onConfirm}>
+						{baseline ? 'Remove baseline' : 'Delete offer'}
 					</Button>
 				</DialogFooter>
 			</DialogContent>
@@ -100,6 +76,10 @@ export function Offers() {
 	const [showPast, setShowPast] = useState(
 		() => params.get('past') === '1' || loadFilter<boolean>(PAST_KEY, false) === true,
 	);
+	const { pulsing, pulse } = usePulses<number>();
+	// Offers being deleted: gone from the page at once, back if the server says no.
+	const [deleting, setDeleting] = useState<ReadonlySet<number>>(new Set());
+	const [deleteError, setDeleteError] = useState('');
 	const [dialog, setDialog] = useState<
 		{ kind: 'add' } | { kind: 'baseline' } | { kind: 'edit' | 'delete'; offer: OfferItem } | null
 	>(null);
@@ -112,14 +92,17 @@ export function Offers() {
 			</div>
 		);
 
-	const current = data.offers.filter((o) => !o.job?.past);
-	const past = data.offers.filter((o) => o.job?.past);
+	const offers = data.offers.filter((o) => !deleting.has(o.id));
+	const baseline = data.baseline && !deleting.has(data.baseline.id) ? data.baseline : null;
+	const current = offers.filter((o) => !o.job?.past);
+	const past = offers.filter((o) => o.job?.past);
 	const shown = showPast ? past : [];
 	const props = {
 		current,
 		past: shown,
-		baseline: data.baseline,
+		baseline,
 		today: data.today,
+		pulsing: (o: OfferItem) => pulsing(o.id),
 		menu: (o: OfferItem) => (
 			<ActionMenu
 				label={`Actions for ${columnName(o)}`}
@@ -146,16 +129,41 @@ export function Offers() {
 	};
 
 	const close = () => setDialog(null);
-	const saved = () => {
+	/** Saved: the offer's column flashes once the reload has it. */
+	const saved = (id: number) => {
 		close();
-		void reload();
+		void reload().then(() => pulse(id));
 	};
+	const forget = (id: number) =>
+		setDeleting((s) => {
+			const next = new Set(s);
+			next.delete(id);
+			return next;
+		});
+	async function remove(offer: OfferItem) {
+		close();
+		setDeleteError('');
+		setDeleting((s) => new Set(s).add(offer.id));
+		try {
+			await api.send('DELETE', `/api/offers/${offer.id}`);
+		} catch {
+			forget(offer.id);
+			setDeleteError(
+				offer.kind === 'baseline'
+					? "Couldn't remove the baseline. Try again."
+					: `Couldn't delete the offer from ${columnName(offer)}. Try again.`,
+			);
+			return;
+		}
+		await reload();
+		forget(offer.id);
+	}
 	const adders = (
 		<div className="flex flex-wrap gap-g8">
 			<Button className={btn} onClick={() => setDialog({ kind: 'add' })}>
 				Add offer
 			</Button>
-			{!data.baseline && (
+			{!baseline && (
 				<Button variant="outline" className={btn} onClick={() => setDialog({ kind: 'baseline' })}>
 					Set baseline
 				</Button>
@@ -163,7 +171,7 @@ export function Offers() {
 		</div>
 	);
 
-	const hasAny = data.offers.length > 0 || data.baseline !== null;
+	const hasAny = offers.length > 0 || baseline !== null;
 	const showTable = current.length > 0 || shown.length > 0;
 
 	const toggle = (on: boolean) => {
@@ -189,6 +197,11 @@ export function Offers() {
 				)}
 			</div>
 			{error && <LoadError what="the latest offers" onRetry={() => void reload()} />}
+			{deleteError && (
+				<p role="alert" className="text-body text-destructive">
+					{deleteError}
+				</p>
+			)}
 
 			{!hasAny ? (
 				<div className="grid justify-items-start gap-g13">
@@ -199,15 +212,15 @@ export function Offers() {
 				<>
 					{current.length === 0 && (
 						<p className="text-body text-muted-foreground">
-							{data.offers.length === 0 ? 'No offers yet.' : 'No current offers.'}
+							{offers.length === 0 ? 'No offers yet.' : 'No current offers.'}
 						</p>
 					)}
-					{!showTable && data.baseline && (
+					{!showTable && baseline && (
 						<div className="flex items-center gap-g8 text-body">
 							<span>
-								Baseline: <b className="font-semibold">{columnName(data.baseline)}</b>
+								Baseline: <b className="font-semibold">{columnName(baseline)}</b>
 							</span>
-							{props.menu(data.baseline)}
+							{props.menu(baseline)}
 						</div>
 					)}
 					{showTable && (
@@ -253,12 +266,16 @@ export function Offers() {
 					mode="baseline"
 					onCancel={close}
 					onSave={async (body: OfferPatch) => {
+						let created: { id: number };
 						try {
-							await api.send('POST', '/api/offers', { kind: 'baseline', ...body });
+							created = await api.send<{ id: number }>('POST', '/api/offers', {
+								kind: 'baseline',
+								...body,
+							});
 						} catch (err) {
 							throw offerSaveError(err, 'baseline');
 						}
-						saved();
+						saved(created.id);
 					}}
 				/>
 			)}
@@ -278,12 +295,16 @@ export function Offers() {
 						} catch (err) {
 							throw offerSaveError(err, dialog.offer.kind);
 						}
-						saved();
+						saved(dialog.offer.id);
 					}}
 				/>
 			)}
 			{dialog?.kind === 'delete' && (
-				<DeleteOfferDialog offer={dialog.offer} onClose={close} onDeleted={saved} />
+				<DeleteOfferDialog
+					offer={dialog.offer}
+					onClose={close}
+					onConfirm={() => void remove(dialog.offer)}
+				/>
 			)}
 		</section>
 	);

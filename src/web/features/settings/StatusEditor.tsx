@@ -1,4 +1,5 @@
 import { ArrowDownIcon, ArrowUpIcon } from 'lucide-react';
+import { m } from 'motion/react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { selectCls } from '@/components/form';
 import { SectionCard } from '@/components/section-card';
@@ -6,6 +7,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { ApiError, api } from '@/lib/api';
+import { foldMotion, pulseClass, useFold, usePulses } from '@/lib/fold';
 import { getSettings } from '@/lib/settings';
 import type { ClosedQuiet, StatusRow } from '../../../shared/api';
 import { canStartJobs } from '../../../shared/api-values';
@@ -33,6 +35,8 @@ export function StatusEditor() {
 	// A save is out: moves and adds wait, since they build on `statuses` as it was before it.
 	const saving = useRef(false);
 	const [busy, setBusy] = useState(false);
+	const { leaving, fold, unfold, still } = useFold<number>();
+	const { pulsing, pulse } = usePulses<number>();
 
 	const load = useCallback(async () => {
 		try {
@@ -52,8 +56,15 @@ export function StatusEditor() {
 		void load();
 	}, [load]);
 
-	/** Runs one save, then reloads. True when the save worked. */
-	async function run(action: () => Promise<unknown>, failure: (err: unknown) => string) {
+	/**
+	 * Runs one save, then reloads (which also undoes a change shown before the save, if it failed).
+	 * True when the save worked; then the status `id` names flashes.
+	 */
+	async function run(
+		action: () => Promise<unknown>,
+		failure: (err: unknown) => string,
+		id?: number,
+	) {
 		setError('');
 		saving.current = true;
 		setBusy(true);
@@ -67,6 +78,7 @@ export function StatusEditor() {
 		await load();
 		saving.current = false;
 		setBusy(false);
+		if (ok && id !== undefined) pulse(id);
 		return ok;
 	}
 
@@ -76,17 +88,33 @@ export function StatusEditor() {
 		const [id] = ids.splice(index, 1);
 		if (id === undefined) return;
 		ids.splice(index + by, 0, id);
+		// In its new place at once.
+		setStatuses((all) => ids.flatMap((i) => all.filter((s) => s.id === i)));
 		void run(
 			() => api.send('PUT', '/api/statuses/order', { ids }),
 			() => "Couldn't reorder statuses.",
+			id,
 		);
 	};
 
-	const patch = (s: StatusRow, body: Partial<Pick<StatusRow, 'label' | 'hidden' | 'isEnd'>>) =>
-		run(
+	const patch = (s: StatusRow, body: Partial<Pick<StatusRow, 'label' | 'hidden' | 'isEnd'>>) => {
+		setStatuses((all) => all.map((x) => (x.id === s.id ? { ...x, ...body } : x)));
+		return run(
 			() => api.send('PATCH', `/api/statuses/${s.id}`, body),
 			() => `Couldn't update ${s.label}.`,
+			s.id,
 		);
+	};
+
+	/** Folds the row away now; the reload brings it back if the server says no. */
+	async function remove(s: StatusRow) {
+		fold(s.id);
+		const ok = await run(
+			() => api.send('DELETE', `/api/statuses/${s.id}`),
+			(err) => deleteProblem(err, s.label),
+		);
+		if (!ok) unfold(s.id);
+	}
 
 	// With no usable setting, new jobs start in the built-in Saved status (as the server does).
 	const configured = statuses.find((s) => s.id === startId);
@@ -108,100 +136,108 @@ export function StatusEditor() {
 					</p>
 				)}
 				<ol className="grid gap-g8">
-					{statuses.map((s, i) => (
-						<li
-							key={s.id}
-							className="flex flex-wrap items-center gap-g8 rounded-lg border border-border p-g8"
-						>
-							<Input
-								key={`${s.id}:${s.label}`}
-								aria-label={`Name of ${s.label}`}
-								className="h-11 min-w-36 flex-1 md:h-9"
-								maxLength={60}
-								defaultValue={s.label}
-								onBlur={(e) => {
-									const label = e.target.value.trim();
-									if (label && label !== s.label) void patch(s, { label });
-									else e.target.value = s.label;
-								}}
-								onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
-							/>
-							{s.role && <span className="text-small text-muted-foreground">built in</span>}
-							<div className="flex gap-g5">
-								<Button
-									variant="ghost"
-									size="icon"
-									className="size-11 md:size-9"
-									aria-label={`Move ${s.label} up`}
-									disabled={busy || i === 0}
-									onClick={() => move(i, -1)}
-								>
-									<ArrowUpIcon aria-hidden />
-								</Button>
-								<Button
-									variant="ghost"
-									size="icon"
-									className="size-11 md:size-9"
-									aria-label={`Move ${s.label} down`}
-									disabled={busy || i === statuses.length - 1}
-									onClick={() => move(i, 1)}
-								>
-									<ArrowDownIcon aria-hidden />
-								</Button>
-							</div>
-							<label className="flex min-h-11 items-center gap-g8 text-body md:min-h-9">
-								<input
-									type="checkbox"
-									className="size-4 accent-primary"
-									checked={s.hidden}
-									onChange={(e) => void patch(s, { hidden: e.target.checked })}
+					{statuses.map((s, i) => {
+						const out = leaving.has(s.id);
+						return (
+							<m.li
+								key={s.id}
+								{...foldMotion(out, still)}
+								data-pulse={pulsing(s.id) ? 'ok' : undefined}
+								className={`flex flex-wrap items-center gap-g8 overflow-hidden rounded-lg border border-border p-g8 ${pulsing(s.id) ? pulseClass : ''}`}
+							>
+								<Input
+									key={`${s.id}:${s.label}`}
+									aria-label={`Name of ${s.label}`}
+									className="h-11 min-w-36 flex-1 md:h-9"
+									maxLength={60}
+									defaultValue={s.label}
+									// Leaving: out of reach (inert does it in browsers, this in tests too).
+									disabled={out}
+									onBlur={(e) => {
+										const label = e.target.value.trim();
+										if (label && label !== s.label) void patch(s, { label });
+										else e.target.value = s.label;
+									}}
+									onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
 								/>
-								Hidden
-							</label>
-							<label className="flex min-h-11 items-center gap-g8 text-body md:min-h-9">
-								<input
-									type="checkbox"
-									className="size-4 accent-primary"
-									checked={s.isEnd}
-									onChange={(e) => void patch(s, { isEnd: e.target.checked })}
-								/>
-								End state
-							</label>
-							{canStartJobs(s) && (
+								{s.role && <span className="text-small text-muted-foreground">built in</span>}
+								<div className="flex gap-g5">
+									<Button
+										variant="ghost"
+										size="icon"
+										className="size-11 md:size-9"
+										aria-label={`Move ${s.label} up`}
+										disabled={busy || out || i === 0}
+										onClick={() => move(i, -1)}
+									>
+										<ArrowUpIcon aria-hidden />
+									</Button>
+									<Button
+										variant="ghost"
+										size="icon"
+										className="size-11 md:size-9"
+										aria-label={`Move ${s.label} down`}
+										disabled={busy || out || i === statuses.length - 1}
+										onClick={() => move(i, 1)}
+									>
+										<ArrowDownIcon aria-hidden />
+									</Button>
+								</div>
 								<label className="flex min-h-11 items-center gap-g8 text-body md:min-h-9">
 									<input
-										type="radio"
-										name="start-status"
+										type="checkbox"
 										className="size-4 accent-primary"
-										checked={effectiveStart === s.id}
-										onChange={() =>
-											void run(
-												() =>
-													api.send('PUT', '/api/settings', { pipeline: { startStatusId: s.id } }),
-												() => "Couldn't change where new jobs start.",
-											)
-										}
+										checked={s.hidden}
+										disabled={out}
+										onChange={(e) => void patch(s, { hidden: e.target.checked })}
 									/>
-									New jobs start here
+									Hidden
 								</label>
-							)}
-							{s.role === null && (
-								<Button
-									variant="ghost"
-									className="h-11 text-destructive md:h-9"
-									aria-label={`Delete ${s.label}`}
-									onClick={() =>
-										void run(
-											() => api.send('DELETE', `/api/statuses/${s.id}`),
-											(err) => deleteProblem(err, s.label),
-										)
-									}
-								>
-									Delete
-								</Button>
-							)}
-						</li>
-					))}
+								<label className="flex min-h-11 items-center gap-g8 text-body md:min-h-9">
+									<input
+										type="checkbox"
+										className="size-4 accent-primary"
+										checked={s.isEnd}
+										disabled={out}
+										onChange={(e) => void patch(s, { isEnd: e.target.checked })}
+									/>
+									End state
+								</label>
+								{canStartJobs(s) && (
+									<label className="flex min-h-11 items-center gap-g8 text-body md:min-h-9">
+										<input
+											type="radio"
+											name="start-status"
+											className="size-4 accent-primary"
+											checked={effectiveStart === s.id}
+											disabled={out}
+											onChange={() => {
+												setStartId(s.id);
+												void run(
+													() =>
+														api.send('PUT', '/api/settings', { pipeline: { startStatusId: s.id } }),
+													() => "Couldn't change where new jobs start.",
+													s.id,
+												);
+											}}
+										/>
+										New jobs start here
+									</label>
+								)}
+								{s.role === null && (
+									<Button
+										variant="ghost"
+										className="h-11 text-destructive md:h-9"
+										aria-label={`Delete ${s.label}`}
+										disabled={out}
+										onClick={() => void remove(s)}
+									>
+										Delete
+									</Button>
+								)}
+							</m.li>
+						);
+					})}
 				</ol>
 				<div className="grid max-w-80 gap-g8">
 					<Label htmlFor="closed-quiet">Closed jobs show</Label>
@@ -230,10 +266,17 @@ export function StatusEditor() {
 						e.preventDefault();
 						const label = newLabel.trim();
 						if (!label || saving.current) return;
+						let added: number | undefined;
 						void run(
-							() => api.send('POST', '/api/statuses', { label }),
+							async () => {
+								added = (await api.send<StatusRow>('POST', '/api/statuses', { label })).id;
+							},
 							() => "Couldn't add that status.",
-						).then((ok) => ok && setNewLabel(''));
+						).then((ok) => {
+							if (!ok) return;
+							setNewLabel('');
+							if (added !== undefined) pulse(added);
+						});
 					}}
 				>
 					<Input

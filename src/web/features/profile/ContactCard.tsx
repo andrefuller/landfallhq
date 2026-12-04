@@ -4,6 +4,7 @@ import { SectionCard } from '@/components/section-card';
 import { Button } from '@/components/ui/button';
 import { api } from '@/lib/api';
 import { emailTypo } from '@/lib/email-typo';
+import { pulseClass } from '@/lib/fold';
 import { getSettings } from '@/lib/settings';
 import type { ContactDetails } from '../../../shared/api';
 
@@ -114,9 +115,14 @@ export function ContactCard() {
 				})}
 				<div className="flex items-center gap-g13 sm:col-span-2">
 					<Button type="submit" className="h-11 md:h-9" disabled={state === 'saving'}>
-						Save
+						{state === 'saving' ? 'Saving…' : 'Save'}
 					</Button>
-					<span role="status" className="text-muted-foreground text-body">
+					{/* Always there, so screen readers hear it; it flashes as Saved appears. */}
+					<span
+						role="status"
+						data-pulse={state === 'saved' ? 'ok' : undefined}
+						className={`rounded-md text-muted-foreground text-body ${state === 'saved' ? `px-g5 ${pulseClass}` : ''}`}
+					>
 						{state === 'saved' ? 'Saved' : ''}
 					</span>
 					{error && (

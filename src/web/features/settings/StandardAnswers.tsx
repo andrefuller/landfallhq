@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { LoadError, Loading } from '@/components/load-error';
+import { SaveNote } from '@/components/save-note';
 import { SectionCard } from '@/components/section-card';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
@@ -87,13 +88,9 @@ export function StandardAnswers({
 				)}
 				<div className="flex items-center gap-g13">
 					<Button type="submit" className="h-11 md:h-9" disabled={state === 'saving'}>
-						Save standard answers
+						{state === 'saving' ? 'Saving…' : 'Save standard answers'}
 					</Button>
-					{state === 'saved' && (
-						<span role="status" className="text-body text-muted-foreground">
-							Standard answers saved.
-						</span>
-					)}
+					<SaveNote state={state} saved="Standard answers saved." />
 				</div>
 			</form>
 		</SectionCard>

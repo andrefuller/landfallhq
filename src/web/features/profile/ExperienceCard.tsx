@@ -5,7 +5,15 @@ import { SectionCard } from '@/components/section-card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import type { FactRow, ResumeCompanyRow } from '../../../shared/api';
-import { dot, editDelete, type Handlers, OnResume, Swap, WhenRelevant } from './fact-card-parts';
+import {
+	dot,
+	editDelete,
+	Fact,
+	type Handlers,
+	OnResume,
+	Swap,
+	WhenRelevant,
+} from './fact-card-parts';
 import { factLabel, years } from './fact-label';
 
 /** A role's bold line: its title, else whatever names it. */
@@ -146,7 +154,8 @@ export function ExperienceCard({
 				const dates = years(role);
 				const company = role.title ? role.company : null;
 				return (
-					<div key={role.id}>
+					// The role and its bullets fold away together when the role is deleted.
+					<Fact key={role.id} id={role.id}>
 						<div className="group flex items-start gap-g8 px-g21 py-g13">
 							{/* One render for both widths. Desktop: title, company, badges, dates on one line, details
 							    under it. Phones: title and badges, then details, then "company · dates". */}
@@ -188,7 +197,12 @@ export function ExperienceCard({
 							{facts
 								.filter((b) => b.kind === 'bullet' && b.parentId === role.id)
 								.map((b) => (
-									<li key={b.id} className="group flex items-center gap-g8 py-g5 pr-g21">
+									<Fact
+										key={b.id}
+										id={b.id}
+										as="li"
+										className="group flex items-center gap-g8 py-g5 pr-g21"
+									>
 										<span className="min-w-0 flex-1 text-body">{b.text}</span>
 										{dot(b)}
 										{b.base ? <OnResume /> : role.base && <Swap />}
@@ -210,7 +224,7 @@ export function ExperienceCard({
 												...editDelete(b, handlers),
 											]}
 										/>
-									</li>
+									</Fact>
 								))}
 						</ul>
 						<div className="px-g21 pb-g13 pl-g34">
@@ -224,7 +238,7 @@ export function ExperienceCard({
 								Add bullet
 							</Button>
 						</div>
-					</div>
+					</Fact>
 				);
 			})}
 		</SectionCard>

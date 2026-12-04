@@ -188,7 +188,8 @@ describe('AiSettings: save', () => {
 		await userEvent.click(screen.getByRole('radio', { name: 'OpenAI' }));
 		const models = within(screen.getByRole('region', { name: 'Models per task' }));
 		await userEvent.click(models.getByRole('button', { name: 'Save' }));
-		await waitFor(() => expect(models.getByRole('button', { name: 'Save' })).toBeDisabled());
+		// While it saves, the button says so.
+		await waitFor(() => expect(models.getByRole('button', { name: 'Saving…' })).toBeDisabled());
 		expect(models.getByRole('button', { name: 'Discard' })).toBeDisabled();
 		expect(keys.getByRole('button', { name: 'Save OpenAI key' })).toBeDisabled();
 		expect(keys.getByRole('button', { name: 'Save' })).toBeDisabled();
@@ -282,5 +283,17 @@ describe('AiSettings: save', () => {
 		});
 		expect(await screen.findByRole('status')).toHaveTextContent('All changes saved');
 		expect(calls.filter((c) => c.method === 'PUT' && c.url === '/api/settings')).toHaveLength(1);
+	});
+});
+
+describe('AiSettings: save confirms', () => {
+	it('All changes saved flashes once the save lands', async () => {
+		routes({ models: { openai: list('openai', { models: [{ id: 'gpt-y' }] }) } });
+		render(<AiSettings />);
+		await openTaskRow('Fit score');
+		await userEvent.click(screen.getByRole('radio', { name: 'OpenAI' }));
+		await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+		await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('All changes saved'));
+		expect(screen.getByRole('status')).toHaveAttribute('data-pulse', 'ok');
 	});
 });

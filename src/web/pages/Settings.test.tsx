@@ -571,3 +571,113 @@ describe('Settings: DOL switch', () => {
 		);
 	});
 });
+
+describe('Settings respond at once and confirm', () => {
+	/** A route that answers only when `release` is called. */
+	function held(answer: () => unknown = () => ({})) {
+		let release: () => void = () => {};
+		const gate = new Promise<void>((r) => {
+			release = r;
+		});
+		return {
+			route: async () => {
+				await gate;
+				return answer();
+			},
+			release: () => release(),
+		};
+	}
+	const rowOf = (region: HTMLElement, label: string) =>
+		within(region)
+			.getByRole('textbox', { name: `Name of ${label}`, hidden: true })
+			.closest('li') as HTMLElement;
+	const names = (region: HTMLElement) =>
+		within(region)
+			.getAllByRole('textbox', { name: /^Name of / })
+			.map((i) => (i as HTMLInputElement).value);
+
+	it('a moved status shows in its new place at once, and flashes once saved', async () => {
+		const order = held();
+		setup('/settings/statuses', { 'PUT /api/statuses/order': order.route });
+		const region = await screen.findByRole('region', { name: 'Pipeline statuses' });
+		await userEvent.click(
+			await within(region).findByRole('button', { name: 'Move Phone call up' }),
+		);
+		expect(names(region)).toEqual(['Saved', 'Phone call', 'Applied']);
+		order.release();
+		await waitFor(() => expect(rowOf(region, 'Phone call')).toHaveAttribute('data-pulse', 'ok'));
+	});
+
+	it('Hidden ticks at once and the row flashes once saved', async () => {
+		const save = held();
+		setup('/settings/statuses', { 'PATCH /api/statuses/3': save.route });
+		const region = await screen.findByRole('region', { name: 'Pipeline statuses' });
+		await screen.findByDisplayValue('Phone call');
+		const hidden = within(rowOf(region, 'Phone call')).getByRole('checkbox', { name: 'Hidden' });
+		fireEvent.click(hidden);
+		expect(hidden).toBeChecked();
+		save.release();
+		await waitFor(() => expect(rowOf(region, 'Phone call')).toHaveAttribute('data-pulse', 'ok'));
+	});
+
+	it('Delete takes a status away at once, and brings it back with the reason if it fails', async () => {
+		const gone = held(() => json(409, { error: 'in_use', jobs: 2 }));
+		setup('/settings/statuses', { 'DELETE /api/statuses/3': gone.route });
+		const region = await screen.findByRole('region', { name: 'Pipeline statuses' });
+		fireEvent.click(await within(region).findByRole('button', { name: 'Delete Phone call' }));
+		const row = rowOf(region, 'Phone call');
+		expect(row).toHaveAttribute('aria-hidden', 'true');
+		expect(
+			within(row).getByRole('button', { name: 'Delete Phone call', hidden: true }),
+		).toBeDisabled();
+		gone.release();
+		expect(await within(region).findByRole('alert')).toBeInTheDocument();
+		expect(rowOf(region, 'Phone call')).not.toHaveAttribute('aria-hidden');
+	});
+
+	it('a new status flashes when it shows up', async () => {
+		let added = false;
+		const all = () => [
+			st(1, 'Saved', 'saved'),
+			st(2, 'Applied', 'applied'),
+			st(3, 'Phone call', null),
+			...(added ? [st(4, 'Take-home', null)] : []),
+		];
+		setup('/settings/statuses', {
+			'GET /api/statuses': () => ({ statuses: all() }),
+			'POST /api/statuses': () => {
+				added = true;
+				return json(201, st(4, 'Take-home', null));
+			},
+		});
+		const region = await screen.findByRole('region', { name: 'Pipeline statuses' });
+		await userEvent.type(await within(region).findByLabelText('New status'), 'Take-home');
+		await userEvent.click(within(region).getByRole('button', { name: 'Add status' }));
+		await waitFor(() => expect(rowOf(region, 'Take-home')).toHaveAttribute('data-pulse', 'ok'));
+		expect(rowOf(region, 'Phone call')).not.toHaveAttribute('data-pulse');
+	});
+
+	it('Save DOL settings says Saving… while it saves, and the confirmation flashes', async () => {
+		const save = held(() => settings);
+		setup('/settings/dol', { 'PUT /api/settings': save.route });
+		const region = await screen.findByRole('region', { name: 'DOL' });
+		await userEvent.click(await within(region).findByRole('button', { name: 'Save DOL settings' }));
+		expect(within(region).getByRole('button', { name: 'Saving…' })).toBeDisabled();
+		save.release();
+		expect(await within(region).findByText('DOL settings saved.')).toHaveAttribute(
+			'data-pulse',
+			'ok',
+		);
+	});
+
+	it('Save standard answers says Saving… while it saves, and the confirmation flashes', async () => {
+		const save = held(() => settings);
+		setup('/settings/answers', { 'PUT /api/settings': save.route });
+		const box = await screen.findByLabelText('Salary expectations');
+		await userEvent.type(box, '$150k');
+		await userEvent.click(screen.getByRole('button', { name: 'Save standard answers' }));
+		expect(screen.getByRole('button', { name: 'Saving…' })).toBeDisabled();
+		save.release();
+		expect(await screen.findByText('Standard answers saved.')).toHaveAttribute('data-pulse', 'ok');
+	});
+});
