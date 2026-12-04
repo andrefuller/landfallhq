@@ -58,7 +58,7 @@ Every chart has **Show as table**, and **Export CSV** downloads the range.
 
 - The AI describes the page's numbers in two or three short paragraphs. It only describes, never advises.
 - Every number is checked against the page. A paragraph that doesn't match is left out, and the card says how many.
-- **Write again** makes a new one. The saved summary is marked when the numbers change.
+- **Write again** makes a new one, which flashes green when it arrives. The saved summary is marked when the numbers change.
 - It sends only counts, rates and week dates, never job titles, companies, people or mail.
 
 </details>

@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import type { ChatSummary } from '../../../shared/ask';
@@ -67,8 +67,28 @@ describe('PastChats', () => {
 		expect(del).toHaveFocus();
 		await userEvent.click(del);
 		expect(calls).toEqual([{ method: 'DELETE', url: '/api/ask/chats/2', body: undefined }]);
-		expect(screen.queryByText('Compare my offers')).toBeNull();
+		await vi.waitFor(() => expect(screen.queryByText('Compare my offers')).toBeNull());
 		expect(onDeleted).toHaveBeenCalledWith(2);
+	});
+
+	it("a deleted chat folds away at once, and comes back with a note if it can't be deleted", async () => {
+		let answer: (r: Response) => void = () => {};
+		mount();
+		mockRoutes({
+			'GET /api/settings': () => settings,
+			'GET /api/ask/chats': () => ({ chats: chats() }),
+			'DELETE /api/ask/chats/2': () => new Promise<Response>((r) => (answer = r)),
+		});
+		const del = await screen.findByRole('button', { name: 'Delete Compare my offers' });
+		const row = del.closest('li') as HTMLElement;
+		await userEvent.click(del);
+		expect(row).toHaveAttribute('aria-hidden', 'true');
+		expect(del).toBeDisabled();
+		await act(async () => answer(json(500, { error: 'boom' })));
+		expect(
+			await screen.findByText('Couldn\'t delete "Compare my offers". Try again.'),
+		).toBeInTheDocument();
+		expect(row).not.toHaveAttribute('aria-hidden');
 	});
 
 	it('reveals Delete on a swipe left on a touch screen', async () => {

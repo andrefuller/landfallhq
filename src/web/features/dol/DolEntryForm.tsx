@@ -90,7 +90,8 @@ export function DolEntryForm({
 	mode: EntryMode;
 	today: string;
 	onClose: () => void;
-	onSaved: () => void;
+	/** The entry saved, so the page can flash it. */
+	onSaved: (id: number) => void;
 }) {
 	const contacts = useContacts();
 	const row = mode.kind === 'new' ? null : mode.row;
@@ -153,12 +154,13 @@ export function DolEntryForm({
 		setSaving(true);
 		setError('');
 		try {
-			if (mode.kind === 'new') await api.send('POST', '/api/dol', { type, ...values });
-			else if (mode.kind === 'confirm')
+			if (mode.kind === 'new')
+				return onSaved((await api.send<DolRow>('POST', '/api/dol', { type, ...values })).id);
+			if (mode.kind === 'confirm')
 				await api.send('POST', `/api/dol/${mode.row.id}/confirm`, changed);
 			else if (Object.keys(changed ?? {}).length > 0)
 				await api.send('PATCH', `/api/dol/${mode.row.id}`, changed);
-			onSaved();
+			onSaved(mode.row.id);
 		} catch (err) {
 			const status = err instanceof ApiError ? err.status : 0;
 			// 409: the suggestion was already logged, or its interview was cancelled.
@@ -245,7 +247,7 @@ export function DolEntryForm({
 							Cancel
 						</Button>
 						<Button type="submit" className="h-11 md:h-9" disabled={saving}>
-							{copy.save}
+							{saving ? (mode.kind === 'confirm' ? 'Logging…' : 'Saving…') : copy.save}
 						</Button>
 					</DialogFooter>
 				</form>

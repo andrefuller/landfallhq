@@ -956,6 +956,121 @@ describe('Dol', () => {
 		expect(calls).toEqual([{ method: 'DELETE', url: '/api/dol/1', body: undefined }]);
 	});
 
+	it("a deleted entry folds away at once, and comes back with the reason if it can't go", async () => {
+		let answer: (r: Response) => void = () => {};
+		setup({
+			[FIRST]: () => week({ rows: [logged(row(1))] }),
+			'DELETE /api/dol/1': () => new Promise<Response>((r) => (answer = r)),
+		});
+		const table = await screen.findByRole('list', { name: 'Employer contacts' });
+		const entry = within(table).getByText('Acme').closest('li') as HTMLElement;
+		await userEvent.click(within(table).getByRole('button', { name: 'Delete entry for Acme' }));
+		await userEvent.click(
+			within(await screen.findByRole('dialog')).getByRole('button', { name: 'Delete' }),
+		);
+		await vi.waitFor(() => expect(entry).toHaveAttribute('aria-hidden', 'true'));
+		expect(
+			within(entry).getByRole('button', { name: 'Edit entry for Acme', hidden: true }),
+		).toBeDisabled();
+		await act(async () => answer(json(500, { error: 'boom' })));
+		expect(await screen.findByText("Couldn't delete that entry.")).toBeInTheDocument();
+		await vi.waitFor(() => expect(entry).not.toHaveAttribute('aria-hidden'));
+	});
+
+	it('logging a suggestion folds its card at once, and the logged entry flashes', async () => {
+		const suggestion = row(8, {
+			state: 'suggested',
+			type: 'other',
+			origin: 'review',
+			employer: '',
+			activity: 'Searched for jobs',
+			method: '',
+		});
+		let answer: (r: Response) => void = () => {};
+		let confirmed = false;
+		setup({
+			[FIRST]: () =>
+				confirmed
+					? week({ rows: [logged({ ...suggestion, state: 'logged' })] })
+					: week({ rows: [], suggested: [suggestion] }),
+			'POST /api/dol/8/confirm': () => new Promise<Response>((r) => (answer = r)),
+		});
+		const card = (await screen.findByText(/Searched for jobs/)).closest(
+			'[data-slot="suggestion"]',
+		) as HTMLElement;
+		await userEvent.click(within(card).getByRole('button', { name: 'Log it' }));
+		await vi.waitFor(() => expect(card.parentElement).toHaveAttribute('aria-hidden', 'true'));
+		confirmed = true;
+		await act(async () => answer(json(200, { ...suggestion, state: 'logged' })));
+		const list = await screen.findByRole('list', { name: 'Other activities' });
+		const entry = within(list).getByText('Searched for jobs').closest('li') as HTMLElement;
+		await vi.waitFor(() => expect(entry).toHaveAttribute('data-pulse', 'ok'));
+	});
+
+	it("a suggestion that can't be dismissed comes back with a note", async () => {
+		const suggestion = row(7, { state: 'suggested', origin: 'interview', employer: 'Datadog' });
+		setup({
+			[FIRST]: () => week({ rows: [], suggested: [suggestion] }),
+			'POST /api/dol/7/dismiss': () => json(500, { error: 'boom' }),
+		});
+		const card = (await screen.findByText(/Datadog/)).closest(
+			'[data-slot="suggestion"]',
+		) as HTMLElement;
+		await userEvent.click(within(card).getByRole('button', { name: 'Not applicable' }));
+		expect(await screen.findByText("Couldn't dismiss that suggestion.")).toBeInTheDocument();
+		await vi.waitFor(() => expect(card.parentElement).not.toHaveAttribute('aria-hidden'));
+		expect(within(card).getByRole('button', { name: 'Not applicable' })).toBeEnabled();
+	});
+
+	it('an edit says Saving… while it saves, and the entry flashes once it lands', async () => {
+		let answer: (r: Response) => void = () => {};
+		setup({
+			[FIRST]: () => week({ rows: [logged(row(1))] }),
+			'PATCH /api/dol/1': () => new Promise<Response>((r) => (answer = r)),
+		});
+		const table = await screen.findByRole('list', { name: 'Employer contacts' });
+		await userEvent.click(within(table).getByRole('button', { name: 'Edit entry for Acme' }));
+		const dialog = await screen.findByRole('dialog');
+		await userEvent.type(within(dialog).getByLabelText('Result'), '!');
+		await userEvent.click(within(dialog).getByRole('button', { name: 'Save entry' }));
+		expect(within(dialog).getByRole('button', { name: 'Saving…' })).toBeDisabled();
+		await act(async () => answer(json(200, row(1))));
+		await vi.waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+		const entry = within(screen.getByRole('list', { name: 'Employer contacts' }))
+			.getByText('Acme')
+			.closest('li') as HTMLElement;
+		await vi.waitFor(() => expect(entry).toHaveAttribute('data-pulse', 'ok'));
+	});
+
+	it('a new entry flashes once it appears', async () => {
+		const added = logged(
+			row(9, { type: 'other', employer: '', activity: 'Searched Indeed', origin: 'manual' }),
+		);
+		let saved = false;
+		setup({
+			[FIRST]: () => week({ rows: saved ? [logged(row(1)), added] : [logged(row(1))] }),
+			'POST /api/dol': () => {
+				saved = true;
+				return json(201, added);
+			},
+		});
+		await userEvent.click(await screen.findByRole('button', { name: '+ Other activity' }));
+		const dialog = await screen.findByRole('dialog');
+		await userEvent.selectOptions(within(dialog).getByLabelText('Kind of activity'), 'job_fair');
+		await userEvent.type(
+			within(dialog).getByLabelText('Activity name or description'),
+			'Searched Indeed',
+		);
+		await userEvent.selectOptions(
+			within(dialog).getByLabelText('Did you apply for or submit your resume for any jobs?'),
+			'Yes',
+		);
+		await userEvent.click(within(dialog).getByRole('button', { name: 'Save entry' }));
+		const list = await screen.findByRole('list', { name: 'Other activities' });
+		const entry = within(list).getByText('Searched Indeed').closest('li') as HTMLElement;
+		await vi.waitFor(() => expect(entry).toHaveAttribute('data-pulse', 'ok'));
+	});
+
 	it('export links point at week ws5.pdf', async () => {
 		setup({ [FIRST]: () => week() });
 		expect(await screen.findByRole('link', { name: 'WS5 for this week (PDF)' })).toHaveAttribute(
