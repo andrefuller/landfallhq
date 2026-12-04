@@ -6,10 +6,12 @@ import {
 	PaperclipIcon,
 	Trash2Icon,
 } from 'lucide-react';
+import { m } from 'motion/react';
 import { useState } from 'react';
 import { capitalize, shortDate } from '@/components/form';
 import { Button } from '@/components/ui/button';
 import { ApiError, api } from '@/lib/api';
+import { foldMotion, useFold } from '@/lib/fold';
 import type { InterviewRow, JobDetail, StatusRow } from '../../../shared/api';
 import { CHANNEL_LABELS } from '../../../shared/api-values';
 import { dateIn } from '../../../shared/dates';
@@ -65,20 +67,25 @@ export function Activity({
 	/** An activity entry was deleted: reload the job. */
 	onDeleted: () => void;
 }) {
+	// Undone or deleted entries fold away at once, and come back if the server says no.
+	const { leaving, fold, unfold, still } = useFold<string>();
 	const [undoError, setUndoError] = useState<{ id: number; text: string } | null>(null);
 	async function undo(id: number) {
 		setUndoError(null);
+		fold(`p${id}`);
 		try {
 			await api.send('POST', `/api/proposals/${id}/undo`);
 			onUndone();
 		} catch (err) {
 			const code = err instanceof ApiError ? (err.code as string) : null;
 			if (code === 'conflict') onUndone();
-			else
+			else {
+				unfold(`p${id}`);
 				setUndoError({
 					id,
 					text: code === 'no_undo' ? NO_UNDO : "Couldn't undo it. Try again.",
 				});
+			}
 		}
 	}
 	const [deleteError, setDeleteError] = useState<{ id: number; text: string } | null>(null);
@@ -88,13 +95,15 @@ export function Activity({
 		const what = `${it.title}, ${shortDate(it.date)}`;
 		if (!window.confirm(`Delete “${what}” from Activity? This can't be undone.`)) return;
 		setDeleteError(null);
+		fold(it.key);
 		try {
 			await api.send('DELETE', `/api/interactions/${id}`);
 			onDeleted();
 		} catch (err) {
 			const code = err instanceof ApiError ? (err.code as string) : null;
 			if (code === 'not_found') onDeleted();
-			else
+			else {
+				unfold(it.key);
 				setDeleteError({
 					id,
 					text:
@@ -102,6 +111,7 @@ export function Activity({
 							? 'This is logged for DOL. Delete that row on the DOL page first.'
 							: "Couldn't delete it. Try again.",
 				});
+			}
 		}
 	}
 	const now = Date.now();
@@ -171,8 +181,9 @@ export function Activity({
 		<ol className="grid gap-g13 border-t border-border pt-g13">
 			{items.map((it) => {
 				const Arrow = it.mail?.inbound ? ArrowDownLeftIcon : ArrowUpRightIcon;
+				const out = leaving.has(it.key);
 				return (
-					<li key={it.key} className="flex gap-g8">
+					<m.li key={it.key} {...foldMotion(out, still)} className="flex gap-g8 overflow-hidden">
 						{it.mail && (
 							<Arrow
 								className="mt-g21 size-4 shrink-0 text-muted-foreground"
@@ -196,6 +207,8 @@ export function Activity({
 										size="sm"
 										className="h-11 w-fit md:h-8"
 										aria-label={`Undo: ${it.title}`}
+										// Leaving: out of reach (inert does it in browsers, this in tests too).
+										disabled={out}
 										onClick={() => void undo(it.undoId as number)}
 									>
 										Undo
@@ -250,6 +263,7 @@ export function Activity({
 										size="sm"
 										className="h-11 w-fit text-muted-foreground md:h-8"
 										aria-label={`Delete: ${it.title}, ${shortDate(it.date)}`}
+										disabled={out}
 										onClick={() => void remove(it)}
 									>
 										<Trash2Icon aria-hidden /> Delete
@@ -262,7 +276,7 @@ export function Activity({
 								</>
 							)}
 						</div>
-					</li>
+					</m.li>
 				);
 			})}
 		</ol>

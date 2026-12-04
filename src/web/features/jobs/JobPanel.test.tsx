@@ -238,6 +238,31 @@ describe('JobPanel', () => {
 		expect(screen.queryByText(/offer details/i)).not.toBeInTheDocument();
 	});
 
+	it('Save says Saving… while it saves, and Saved flashes once it lands', async () => {
+		let release: () => void = () => {};
+		const gate = new Promise<void>((r) => {
+			release = r;
+		});
+		setup({
+			'PATCH /api/jobs/1': async () => {
+				await gate;
+				return {};
+			},
+		});
+		await userEvent.type(await screen.findByLabelText('Location'), ', remote');
+		await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+		expect(screen.getByRole('button', { name: 'Saving…' })).toBeDisabled();
+		release();
+		expect(await screen.findByText('Saved')).toHaveAttribute('data-pulse', 'ok');
+	});
+
+	it('Notes saved flashes once it lands', async () => {
+		setup({ 'PATCH /api/jobs/1': () => ({}) });
+		await userEvent.type(await screen.findByLabelText('Notes'), 'Call back Friday');
+		await userEvent.click(screen.getByRole('button', { name: 'Save notes' }));
+		expect(await screen.findByText('Notes saved')).toHaveAttribute('data-pulse', 'ok');
+	});
+
 	it('saves job notes from the Overview via PATCH', async () => {
 		const calls = setup({ 'PATCH /api/jobs/1': () => ({}) });
 		await userEvent.type(await screen.findByLabelText('Notes'), 'Call back Friday');

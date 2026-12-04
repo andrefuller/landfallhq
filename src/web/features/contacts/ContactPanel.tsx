@@ -4,6 +4,7 @@ import { useSearchParams } from 'react-router';
 import { CompanyLogo } from '@/components/CompanyLogo';
 import { capitalize, Field, shortDate } from '@/components/form';
 import { LoadError, Loading } from '@/components/load-error';
+import { SaveNote, type SaveState } from '@/components/save-note';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import {
@@ -35,7 +36,6 @@ const CONTACT_FIELDS = [
 	['bookingUrl', 'Booking link'],
 ] as const;
 
-type SaveState = 'idle' | 'saving' | 'saved' | 'error';
 const TABS = ['overview', 'activity', 'notes', 'tasks'] as const;
 type Tab = (typeof TABS)[number];
 
@@ -253,18 +253,9 @@ export function ContactPanel({
 function SaveRow({ state }: { state: SaveState }) {
 	return (
 		<div className="flex items-center justify-end gap-g13">
-			{state === 'saved' && (
-				<span role="status" className="text-body text-muted-foreground">
-					Saved
-				</span>
-			)}
-			{state === 'error' && (
-				<span role="alert" className="text-body text-destructive">
-					Couldn't save.
-				</span>
-			)}
+			<SaveNote state={state} failed="Couldn't save." />
 			<Button type="submit" className="h-11 md:h-9" disabled={state === 'saving'}>
-				Save
+				{state === 'saving' ? 'Saving…' : 'Save'}
 			</Button>
 		</div>
 	);

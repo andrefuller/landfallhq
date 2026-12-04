@@ -56,3 +56,56 @@ describe('Add contact', () => {
 		expect(screen.getByLabelText('Name')).toHaveValue('Pat Lee');
 	});
 });
+
+describe('Add contact responds and confirms', () => {
+	it('Save contact says Saving… while it saves', async () => {
+		let release: () => void = () => {};
+		const gate = new Promise<void>((r) => {
+			release = r;
+		});
+		mount(async () => {
+			await gate;
+			return json(201, { id: 9 });
+		});
+		await open();
+		await userEvent.click(screen.getByRole('button', { name: 'Save contact' }));
+		expect(screen.getByRole('button', { name: 'Saving…' })).toBeDisabled();
+		release();
+	});
+
+	it('the contact just added flashes in the list once its panel closes', async () => {
+		const pat = {
+			id: 9,
+			name: 'Pat Lee',
+			title: null,
+			company: null,
+			email: null,
+			logoUrl: null,
+			lastInteractionDate: null,
+			jobs: [],
+		};
+		let added = false;
+		mockRoutes({
+			'GET /api/contacts': () => ({ contacts: added ? [pat] : [] }),
+			'GET /api/settings': () => ({ dol: { timeZone: 'America/New_York' } }),
+			'POST /api/contacts': () => {
+				added = true;
+				return json(201, { id: 9 });
+			},
+			'GET /api/contacts/9': () => ({ ...pat, interactions: [], tasks: [], notes: null }),
+		});
+		render(
+			<MemoryRouter>
+				<Contacts />
+			</MemoryRouter>,
+		);
+		await open();
+		await userEvent.click(screen.getByRole('button', { name: 'Save contact' }));
+		// The new contact's panel opens; closing it shows where they landed.
+		await screen.findByRole('dialog', { name: /Pat Lee/ });
+		await userEvent.keyboard('{Escape}');
+		await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+		const row = (await screen.findByRole('button', { name: /Pat Lee/ })).closest('li');
+		expect(row).toHaveAttribute('data-pulse', 'ok');
+	});
+});
