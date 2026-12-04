@@ -1488,3 +1488,59 @@ describe('Pipeline: overlapping saves', () => {
 		await server.answer(1, true);
 	});
 });
+
+describe('Pipeline: smaller fixes', () => {
+	it('a failed move never says Moving… while the list reloads', async () => {
+		const server = heldMoves([job(1, 'Applied Job', applied)]);
+		const fetchMock = vi.mocked(fetch);
+		const inner = fetchMock.getMockImplementation();
+		let hold = false;
+		let release: (r: Response) => void = () => {};
+		fetchMock.mockImplementation(async (input, init) => {
+			if (hold && String(input) === '/api/jobs' && (init?.method ?? 'GET') === 'GET')
+				return new Promise<Response>((r) => {
+					release = r;
+				});
+			return inner?.(input, init) as Promise<Response>;
+		});
+		mount();
+		await chooseStatus('Applied Job', 'Recruiter Screen');
+		hold = true;
+		await server.answer(1, false);
+		await screen.findByRole('alert');
+		const button = screen.getByRole('button', { name: 'Change status for Applied Job' });
+		expect(button).not.toHaveTextContent('Moving…');
+		expect(button).toBeEnabled();
+		expect(groupOf('Applied Job')).toBe('Applied');
+		await act(async () => release(json(200, { jobs: [job(1, 'Applied Job', applied)] })));
+	});
+
+	it("a second job's pulse doesn't cut the first one short", async () => {
+		const server = heldMoves([job(1, 'First Job', applied), job(2, 'Second Job', applied)]);
+		mount();
+		await chooseStatus('First Job', 'Recruiter Screen');
+		await chooseStatus('Second Job', 'Recruiter Screen');
+		const row = (t: string) => screen.getByText(t).closest('li') as HTMLElement;
+		await server.answer(1, true);
+		await waitFor(() => expect(row('First Job')).toHaveAttribute('data-pulse', 'ok'));
+		await server.answer(2, true);
+		await waitFor(() => expect(row('Second Job')).toHaveAttribute('data-pulse', 'ok'));
+		expect(row('First Job')).toHaveAttribute('data-pulse', 'ok');
+		await waitFor(() => expect(document.querySelector('[data-pulse]')).toBeNull(), {
+			timeout: 2000,
+		});
+	});
+
+	it('a group tapped earlier just appears when a filter brings it back', async () => {
+		mockApi([job(1, 'Match Applied', applied)]);
+		mount();
+		await screen.findByText('Match Applied');
+		await userEvent.click(screen.getByRole('button', { name: /^Applied\s*1$/ }));
+		await waitFor(() => expect(screen.queryByText('Match Applied')).toBeNull());
+		await userEvent.type(screen.getByRole('combobox', { name: 'Search jobs' }), 'match');
+		const body = (await screen.findByRole('button', { name: /^Match Applied/ })).closest(
+			'[data-group-body]',
+		);
+		expect(body).toHaveAttribute('data-animate', 'false');
+	});
+});

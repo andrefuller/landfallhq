@@ -14,12 +14,13 @@ import type { JobListItem, StatusRow } from '../../../shared/api';
 
 /**
  * The menu's order: the status right after the job's (by position) first when it is an open one,
- * the other open statuses, then the end statuses after a divider. Hidden ones and the job's own
- * are left out.
+ * the other open statuses, then the end statuses after a divider. A closed job promotes nothing.
+ * Hidden ones and the job's own are left out.
  */
 export function menuOrder(statuses: StatusRow[], current: StatusRow) {
 	const visible = statuses.filter((s) => !s.hidden).sort((a, b) => a.position - b.position);
-	const next = visible.find((s) => s.position > current.position);
+	// A closed job has no likely next step: nothing is promoted.
+	const next = current.isEnd ? undefined : visible.find((s) => s.position > current.position);
 	const others = visible.filter((s) => s.id !== current.id);
 	let open = others.filter((s) => !s.isEnd);
 	if (next && !next.isEnd) open = [next, ...open.filter((s) => s.id !== next.id)];

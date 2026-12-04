@@ -357,7 +357,8 @@ export function Pipeline() {
 	}, [jobs, placed, moving]);
 	const [open, setOpen] = useState<Record<number, boolean>>({});
 	// The group last opened or closed on its own: only it grows or shrinks.
-	const [grown, setGrown] = useState<number | null>(null);
+	// Remembered with the filter it was tapped under: a filter change later just shows groups.
+	const [grown, setGrown] = useState<{ id: number; filterKey: string } | null>(null);
 	// While a filter is on, groups open and close here instead, so the open state for the
 	// unfiltered list is left as it was. Not saved: a new filter starts with every group open.
 	const [filterOpen, setFilterOpen] = useState<{ key: string; open: Record<number, boolean> }>({
@@ -421,14 +422,33 @@ export function Pipeline() {
 		document.querySelector<HTMLElement>(`li[data-job-id="${job.id}"] [aria-haspopup]`)?.focus();
 	}
 	const [landed, setLanded] = useState<JobListItem | null>(null);
-	// A job whose move or adding was just saved: its row (or its group's header) flashes once.
-	const [pulse, setPulse] = useState<{ jobId: number; n: number } | null>(null);
-	const pulseJob = (jobId: number) => setPulse((p) => ({ jobId, n: (p?.n ?? 0) + 1 }));
+	// Jobs whose move or adding was just saved: each row (or its group's header) flashes once,
+	// for PULSE_MS of its own, so one job's pulse never cuts another's short.
+	const [pulses, setPulses] = useState<ReadonlyMap<number, number>>(new Map());
+	const pulseCount = useRef(0);
+	const pulseTimers = useRef(new Set<ReturnType<typeof setTimeout>>());
 	useEffect(() => {
-		if (!pulse) return;
-		const t = setTimeout(() => setPulse(null), PULSE_MS);
-		return () => clearTimeout(t);
-	}, [pulse]);
+		const timers = pulseTimers.current;
+		return () => {
+			for (const t of timers) clearTimeout(t);
+		};
+	}, []);
+	const unpulse = (jobId: number, only?: number) =>
+		setPulses((p) => {
+			if (!p.has(jobId) || (only !== undefined && p.get(jobId) !== only)) return p;
+			const next = new Map(p);
+			next.delete(jobId);
+			return next;
+		});
+	const pulseJob = (jobId: number) => {
+		const n = ++pulseCount.current;
+		setPulses((p) => new Map(p).set(jobId, n));
+		const t = setTimeout(() => {
+			pulseTimers.current.delete(t);
+			unpulse(jobId, n);
+		}, PULSE_MS);
+		pulseTimers.current.add(t);
+	};
 	const announce = useAnnounce();
 	const still = useReducedMotion();
 
@@ -441,7 +461,7 @@ export function Pipeline() {
 		if (early) {
 			place(job.id, status);
 			// A pulse still fading from this job's last move must not seem to confirm this one.
-			setPulse((p) => (p?.jobId === job.id ? null : p));
+			unpulse(job.id);
 		}
 		let moved: JobDetail | null = null;
 		try {
@@ -449,7 +469,11 @@ export function Pipeline() {
 				statusId: status.id,
 			});
 		} catch {
-			if (early) place(job.id, null);
+			if (early) {
+				// Back where it was, as it was: not "Moving…" while the list reloads.
+				place(job.id, null);
+				busy(job.id, false);
+			}
 			setActionError(`Couldn't move ${job.title}. Try again.`);
 		}
 		// A saved move keeps its place until a list showing it arrives (an effect below): this
@@ -591,7 +615,7 @@ export function Pipeline() {
 	const isOpen = (s: StatusRow) =>
 		filtering ? (openWhileFiltering[s.id] ?? true) : (open[s.id] ?? !startsCollapsed(s));
 	const toggle = (s: StatusRow) => {
-		setGrown(s.id);
+		setGrown({ id: s.id, filterKey });
 		if (filtering)
 			setFilterOpen({ key: filterKey, open: { ...openWhileFiltering, [s.id]: !isOpen(s) } });
 		else setOpen({ ...open, [s.id]: !isOpen(s) });
@@ -691,15 +715,16 @@ export function Pipeline() {
 		[],
 	);
 	const onRowMomentDone = useCallback(() => handlers.current.finishMoment(), []);
-	// Where the pulse shows: the job's row when it is on screen, else its group's header when that
-	// is, else nowhere (the move was still announced).
-	const pulseInRow =
-		pulse !== null &&
-		groups.some(({ s, group }) => isOpen(s) && group.some((j) => j.id === pulse.jobId));
-	const pulseHeader =
-		pulse !== null && !pulseInRow
-			? shownJobs.find((j) => j.id === pulse.jobId)?.statusId
-			: undefined;
+	// Where each pulse shows: the job's row when it is on screen, else its group's header when
+	// that is, else nowhere (the move was still announced).
+	const pulseRows = new Set<number>();
+	const pulseHeaders = new Set<number>();
+	for (const id of pulses.keys()) {
+		const where = groups.find(({ group }) => group.some((j) => j.id === id));
+		if (!where) continue;
+		if (isOpen(where.s)) pulseRows.add(id);
+		else pulseHeaders.add(where.s.id);
+	}
 	// biome-ignore lint/correctness/useExhaustiveDependencies: runs when the row goes missing, not per render
 	useEffect(() => {
 		if (moment && !momentShown) finishMoment();
@@ -810,8 +835,8 @@ export function Pipeline() {
 													type="button"
 													aria-expanded={expanded}
 													onClick={() => toggle(s)}
-													data-pulse={pulseHeader === s.id ? 'ok' : undefined}
-													className={`flex min-h-11 w-full items-center gap-g8 px-g13 text-left ${pulseHeader === s.id ? 'motion-safe:animate-pulse-ok' : ''}`}
+													data-pulse={pulseHeaders.has(s.id) ? 'ok' : undefined}
+													className={`flex min-h-11 w-full items-center gap-g8 px-g13 text-left ${pulseHeaders.has(s.id) ? 'motion-safe:animate-pulse-ok' : ''}`}
 												>
 													<ChevronRightIcon
 														className={`size-4 transition-transform duration-200 ease-out motion-reduce:transition-none ${expanded ? 'rotate-90' : ''}`}
@@ -821,7 +846,10 @@ export function Pipeline() {
 													<span className="font-normal text-muted-foreground">{group.length}</span>
 												</button>
 											</h2>
-											<GroupBody open={expanded} animate={grown === s.id}>
+											<GroupBody
+												open={expanded}
+												animate={grown?.id === s.id && grown.filterKey === filterKey}
+											>
 												{() => (
 													<ul>
 														{group.map((j, i) => (
@@ -836,7 +864,7 @@ export function Pipeline() {
 																onMomentDone={onRowMomentDone}
 																pending={moving.has(j.id) && !placed.has(j.id)}
 																saving={moving.has(j.id) && placed.has(j.id)}
-																pulsing={pulseInRow && pulse?.jobId === j.id}
+																pulsing={pulseRows.has(j.id)}
 																belowFold={(rowsAbove.get(s.id) ?? 0) + i >= FOLD_ROWS}
 															/>
 														))}
