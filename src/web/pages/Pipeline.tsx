@@ -37,7 +37,8 @@ import {
 	SheetTitle,
 } from '@/components/ui/sheet';
 import { ApiError, api } from '@/lib/api';
-import { GROW_MS, PULSE_MS } from '@/lib/motion-timing';
+import { OPEN, SHUT, usePulses } from '@/lib/fold';
+import { GROW_MS } from '@/lib/motion-timing';
 import type { ClosedQuiet, JobDetail, JobListItem, StatusRow } from '../../shared/api';
 import { daysBetween, todayIn } from '../../shared/dates';
 import { AppliedDialog } from '../features/jobs/AppliedDialog';
@@ -133,9 +134,6 @@ function QuietBadge({ job }: { job: JobListItem }) {
 		</Badge>
 	);
 }
-
-const SHUT = { height: 0, clipPath: 'inset(0 0 100% 0)' };
-const OPEN = { height: 'auto', clipPath: 'inset(0 0 0% 0)' };
 
 /**
  * A group's rows. A group opened or closed on its own grows from its header while its rows wipe
@@ -424,31 +422,7 @@ export function Pipeline() {
 	const [landed, setLanded] = useState<JobListItem | null>(null);
 	// Jobs whose move or adding was just saved: each row (or its group's header) flashes once,
 	// for PULSE_MS of its own, so one job's pulse never cuts another's short.
-	const [pulses, setPulses] = useState<ReadonlyMap<number, number>>(new Map());
-	const pulseCount = useRef(0);
-	const pulseTimers = useRef(new Set<ReturnType<typeof setTimeout>>());
-	useEffect(() => {
-		const timers = pulseTimers.current;
-		return () => {
-			for (const t of timers) clearTimeout(t);
-		};
-	}, []);
-	const unpulse = (jobId: number, only?: number) =>
-		setPulses((p) => {
-			if (!p.has(jobId) || (only !== undefined && p.get(jobId) !== only)) return p;
-			const next = new Map(p);
-			next.delete(jobId);
-			return next;
-		});
-	const pulseJob = (jobId: number) => {
-		const n = ++pulseCount.current;
-		setPulses((p) => new Map(p).set(jobId, n));
-		const t = setTimeout(() => {
-			pulseTimers.current.delete(t);
-			unpulse(jobId, n);
-		}, PULSE_MS);
-		pulseTimers.current.add(t);
-	};
+	const { pulses, pulse: pulseJob, unpulse } = usePulses<number>();
 	const announce = useAnnounce();
 	const still = useReducedMotion();
 

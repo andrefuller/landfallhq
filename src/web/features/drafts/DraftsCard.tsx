@@ -12,7 +12,8 @@ import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { ApiError, api } from '@/lib/api';
 import { emailTypo } from '@/lib/email-typo';
-import { GROW_MS, PULSE_MS } from '@/lib/motion-timing';
+import { foldMotion, OPEN, pulseClass, SHUT, useFold, usePulses } from '@/lib/fold';
+import { GROW_MS } from '@/lib/motion-timing';
 import type { AiError } from '../../../shared/ai';
 import type { JobContactRole } from '../../../shared/api';
 import { daysBetween, todayIn } from '../../../shared/dates';
@@ -31,10 +32,6 @@ import {
 	toggleKept,
 } from '../tailor/shared';
 
-// A draft leaving (dismissed, answered) shrinks shut with a wipe; the notes box wipes open.
-const SHUT = { height: 0, clipPath: 'inset(0 0 100% 0)' };
-const OPEN = { height: 'auto', clipPath: 'inset(0 0 0% 0)' };
-
 /** How a draft's row moves: shrinking away while it leaves, and flashing once when it changed. */
 type RowLife = {
 	leaving: boolean;
@@ -45,18 +42,12 @@ type RowLife = {
 	onUnfold: (id: number) => void;
 };
 
+/** A draft's row: it shrinks shut with a wipe while it leaves (dismissed, answered). */
 function rowProps({ leaving, pulsing }: RowLife, still: boolean) {
 	return {
-		initial: false as const,
-		animate: leaving ? SHUT : OPEN,
-		transition: { duration: still ? 0 : GROW_MS / 1000, ease: 'easeOut' as const },
-		'aria-hidden': leaving || undefined,
-		inert: leaving || undefined,
+		...foldMotion(leaving, still),
 		'data-pulse': pulsing ? 'ok' : undefined,
-		className: cn(
-			'grid gap-g8 overflow-hidden px-g21 py-g13',
-			pulsing && 'motion-safe:animate-pulse-ok',
-		),
+		className: cn('grid gap-g8 overflow-hidden px-g21 py-g13', pulsing && pulseClass),
 	};
 }
 
@@ -933,41 +924,15 @@ export function DraftsCard({
 }) {
 	const [drafts, setDrafts] = useState<DraftItem[]>([]);
 	const [failed, setFailed] = useState(false);
-	const still = useReducedMotion() ?? false;
 	// Drafts folding away (dismissed or answered), and ones that just changed: each flashes once.
-	const [leaving, setLeaving] = useState<ReadonlySet<number>>(new Set());
-	const [pulses, setPulses] = useState<ReadonlySet<number>>(new Set());
-	const timers = useRef(new Set<ReturnType<typeof setTimeout>>());
-	useEffect(() => {
-		const all = timers.current;
-		return () => {
-			for (const t of all) clearTimeout(t);
-		};
-	}, []);
-	const later = (f: () => void, ms: number) => {
-		const t = setTimeout(() => {
-			timers.current.delete(t);
-			f();
-		}, ms);
-		timers.current.add(t);
-	};
-	const toggle = (set: ReadonlySet<number>, id: number, on: boolean) => {
-		const next = new Set(set);
-		if (on) next.add(id);
-		else next.delete(id);
-		return next;
-	};
-	const pulse = (id: number) => {
-		setPulses((p) => toggle(p, id, true));
-		later(() => setPulses((p) => toggle(p, id, false)), PULSE_MS);
-	};
+	const { leaving, fold, unfold, gone: fade } = useFold<number>();
+	const { pulsing, pulse } = usePulses<number>();
 	// A redraft that was running and has landed without an error flashes its draft.
 	const wasWorking = useRef(new Set<number>());
-	// biome-ignore lint/correctness/useExhaustiveDependencies: runs as the list changes; pulse is stable in effect.
 	useEffect(() => {
 		for (const d of drafts) if (wasWorking.current.has(d.id) && !d.working && !d.error) pulse(d.id);
 		wasWorking.current = new Set(drafts.filter((d) => d.working).map((d) => d.id));
-	}, [drafts]);
+	}, [drafts, pulse]);
 
 	const load = useCallback(() => {
 		api.get<{ drafts: DraftItem[] }>('/api/drafts?open=1').then(
@@ -1007,19 +972,14 @@ export function DraftsCard({
 	if (drafts.length === 0) return null;
 	const toSend = drafts.filter((d) => !isQuestion(d) && !leaving.has(d.id)).length;
 	// Gone for good: it leaves the list once it has finished folding away.
-	const gone = (id: number) =>
-		later(
-			() => {
-				setDrafts((list) => list.filter((x) => x.id !== id));
-				setLeaving((l) => toggle(l, id, false));
-			},
-			still ? 0 : GROW_MS,
-		);
+	const gone = (id: number) => fade(id, () => setDrafts((list) => list.filter((x) => x.id !== id)));
 	const life = (id: number): RowLife => ({
 		leaving: leaving.has(id),
-		pulsing: pulses.has(id),
-		onFold: (i) => setLeaving((l) => toggle(l, i, true)),
-		onUnfold: (i) => setLeaving((l) => toggle(l, i, false)),
+		pulsing: pulsing(id),
+		onFold: fold,
+		onUnfold: (i) => {
+			unfold(i);
+		},
 	});
 	return (
 		<SectionCard

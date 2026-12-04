@@ -1,6 +1,6 @@
 import { ArrowRightLeftIcon, NotebookPenIcon } from 'lucide-react';
-import { m, useReducedMotion } from 'motion/react';
-import { lazy, type ReactNode, Suspense, useCallback, useEffect, useRef, useState } from 'react';
+import { m } from 'motion/react';
+import { lazy, type ReactNode, Suspense, useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router';
 import { ActionMenu } from '@/components/action-menu';
 import { BlurSwap } from '@/components/blur-swap';
@@ -9,7 +9,7 @@ import { weekday } from '@/components/form';
 import { LoadError, Loading } from '@/components/load-error';
 import { Button } from '@/components/ui/button';
 import { api } from '@/lib/api';
-import { GROW_MS, PULSE_MS } from '@/lib/motion-timing';
+import { foldMotion, toggled, useFold, usePulses } from '@/lib/fold';
 import { useSplit } from '@/lib/use-split';
 import type { TodayResponse } from '../../shared/api';
 import { dateIn } from '../../shared/dates';
@@ -67,10 +67,6 @@ function greeting(timeZone: string) {
 	);
 	return hour < 12 ? 'Morning' : hour < 17 ? 'Afternoon' : 'Evening';
 }
-
-// A row leaving (ticked, withdrawn) shrinks shut with a wipe; one coming back grows open.
-const SHUT = { height: 0, clipPath: 'inset(0 0 100% 0)' };
-const OPEN = { height: 'auto', clipPath: 'inset(0 0 0% 0)' };
 
 function Tile({
 	title,
@@ -224,43 +220,16 @@ export function Today() {
 	const [tickError, setTickError] = useState('');
 	const [moving, setMoving] = useState<DueTask | null>(null);
 	const announce = useAnnounce();
-	const still = useReducedMotion() ?? false;
-	// Ticked tasks shrinking away, and the timers that then drop them from the list.
-	const [leaving, setLeaving] = useState<ReadonlySet<number>>(new Set());
-	const dropTimers = useRef(new Map<number, ReturnType<typeof setTimeout>>());
+	// Ticked tasks shrinking away (a row leaving shrinks shut with a wipe; one coming back grows open).
+	const ticks = useFold<number>();
+	const { leaving, still } = ticks;
 	// Quiet jobs being withdrawn (shrunk away while the save runs), and ones whose save failed.
-	const [withdrawing, setWithdrawing] = useState<ReadonlySet<number>>(new Set());
+	const withdrawals = useFold<number>();
+	const withdrawing = withdrawals.leaving;
 	const [withdrawFailed, setWithdrawFailed] = useState<ReadonlySet<number>>(new Set());
 	// What just changed because of you: a tile ('t-tasks', 't-quiet') or a task row ('task:3')
 	// flashes once, each for PULSE_MS of its own.
-	const [pulses, setPulses] = useState<ReadonlySet<string>>(new Set());
-	const pulseTimers = useRef(new Set<ReturnType<typeof setTimeout>>());
-	useEffect(() => {
-		const drops = dropTimers.current;
-		const pulseT = pulseTimers.current;
-		return () => {
-			for (const t of drops.values()) clearTimeout(t);
-			for (const t of pulseT) clearTimeout(t);
-		};
-	}, []);
-	const pulse = (key: string) => {
-		setPulses((p) => new Set(p).add(key));
-		const t = setTimeout(() => {
-			pulseTimers.current.delete(t);
-			setPulses((p) => {
-				const next = new Set(p);
-				next.delete(key);
-				return next;
-			});
-		}, PULSE_MS);
-		pulseTimers.current.add(t);
-	};
-	const toggleIn = (set: ReadonlySet<number>, id: number, on: boolean) => {
-		const next = new Set(set);
-		if (on) next.add(id);
-		else next.delete(id);
-		return next;
-	};
+	const { pulsing, pulse } = usePulses<string>();
 	// The clock for "Earlier today": a round moves down once it's over, without a reload.
 	const [now, setNow] = useState(() => Date.now());
 	useEffect(() => {
@@ -330,30 +299,15 @@ export function Today() {
 		setTickError('');
 		setTicked(null);
 		// The row shrinks away at once and leaves the list when it has; the count drops now.
-		setLeaving((l) => toggleIn(l, t.id, true));
-		dropTimers.current.set(
-			t.id,
-			setTimeout(
-				() => {
-					dropTimers.current.delete(t.id);
-					setTasks((list) => list.filter((x) => x.id !== t.id));
-					setLeaving((l) => toggleIn(l, t.id, false));
-				},
-				still ? 0 : GROW_MS,
-			),
-		);
+		ticks.gone(t.id, () => setTasks((list) => list.filter((x) => x.id !== t.id)));
 		try {
 			await api.send('PATCH', `/api/tasks/${t.id}`, { done: true });
 			setTicked({ task: t, index });
 			pulse('t-tasks');
 		} catch {
-			const drop = dropTimers.current.get(t.id);
-			if (drop) {
-				// Still shrinking: it grows back where it was.
-				clearTimeout(drop);
-				dropTimers.current.delete(t.id);
-			} else setTasks((list) => [...list.slice(0, index), t, ...list.slice(index)]);
-			setLeaving((l) => toggleIn(l, t.id, false));
+			// Still shrinking: it grows back where it was. Gone already: it goes back in.
+			if (!ticks.unfold(t.id))
+				setTasks((list) => [...list.slice(0, index), t, ...list.slice(index)]);
 			setTickError("Couldn't mark that task done. Try again.");
 		}
 	}
@@ -364,13 +318,9 @@ export function Today() {
 		setTicked(null);
 		try {
 			await api.send('PATCH', `/api/tasks/${t.id}`, { done: false });
-			const drop = dropTimers.current.get(t.id);
-			if (drop) {
-				// Undone before it finished folding away: it is still in the list, and stays.
-				clearTimeout(drop);
-				dropTimers.current.delete(t.id);
-				setLeaving((l) => toggleIn(l, t.id, false));
-			} else setTasks((list) => [...list.slice(0, index), t, ...list.slice(index)]);
+			// Undone before it finished folding away: it is still in the list, and stays.
+			if (!ticks.unfold(t.id))
+				setTasks((list) => [...list.slice(0, index), t, ...list.slice(index)]);
 			pulse(`task:${t.id}`);
 		} catch {
 			setTickError("Couldn't undo. Open the task's job or person to untick it.");
@@ -379,17 +329,17 @@ export function Today() {
 
 	/** The quiet job leaves at once; it comes back with a note if the save fails. */
 	async function withdraw(job: TodayResponse['quiet'][number], statusId: number) {
-		setWithdrawFailed((f) => toggleIn(f, job.id, false));
-		setWithdrawing((w) => toggleIn(w, job.id, true));
+		setWithdrawFailed((f) => toggled(f, job.id, false));
+		withdrawals.fold(job.id);
 		try {
 			await api.send('POST', `/api/jobs/${job.id}/status`, { statusId });
 		} catch {
-			setWithdrawing((w) => toggleIn(w, job.id, false));
-			setWithdrawFailed((f) => toggleIn(f, job.id, true));
+			withdrawals.unfold(job.id);
+			setWithdrawFailed((f) => toggled(f, job.id, true));
 			return;
 		}
 		await load();
-		setWithdrawing((w) => toggleIn(w, job.id, false));
+		withdrawals.unfold(job.id);
 		pulse('t-quiet');
 		announce(`Withdrew from ${job.company.name} · ${job.title}`);
 	}
@@ -407,11 +357,7 @@ export function Today() {
 	const dueTasks = tasks.filter((t) => !leaving.has(t.id));
 	const quietCount = quiet.filter((j) => !withdrawing.has(j.id)).length;
 	const overdue = dueTasks.filter((t) => t.overdue).length;
-	const rowMotion = (out: boolean, back: boolean) => ({
-		initial: back && !still ? SHUT : false,
-		animate: out ? SHUT : OPEN,
-		transition: { duration: still ? 0 : GROW_MS / 1000, ease: 'easeOut' as const },
-	});
+
 	// Over: ended, or its outcome already set. Those go under "Earlier today", below what's ahead.
 	const over = (i: (typeof interviews)[number]) =>
 		i.outcome === 'passed' ||
@@ -485,7 +431,7 @@ export function Today() {
 							{plural(interviews.length, 'interview')}
 						</span>
 					</Tile>
-					<Tile title="Tasks due" id="t-tasks" pulse={pulses.has('t-tasks')}>
+					<Tile title="Tasks due" id="t-tasks" pulse={pulsing('t-tasks')}>
 						<Big n={dueTasks.length} />
 						<span
 							data-tone={overdue > 0 ? 'warn' : undefined}
@@ -494,7 +440,7 @@ export function Today() {
 							{overdue > 0 ? `${overdue} overdue` : 'None overdue'}
 						</span>
 					</Tile>
-					<Tile title="Quiet > 7 days" id="t-quiet" pulse={pulses.has('t-quiet')}>
+					<Tile title="Quiet > 7 days" id="t-quiet" pulse={pulsing('t-quiet')}>
 						<Big n={quietCount} />
 						<span className="text-small text-muted-foreground">waiting on a reply</span>
 					</Tile>
@@ -533,13 +479,11 @@ export function Today() {
 											</>
 										);
 										const out = leaving.has(t.id);
-										const back = pulses.has(`task:${t.id}`);
+										const back = pulsing(`task:${t.id}`);
 										return (
 											<m.li
 												key={`t${t.id}`}
-												{...rowMotion(out, back)}
-												aria-hidden={out || undefined}
-												inert={out || undefined}
+												{...foldMotion(out, still, back)}
 												data-pulse={back ? 'ok' : undefined}
 												className={`flex items-center gap-g13 overflow-hidden border-b border-border px-g21 py-g5 last:border-b-0 ${back ? 'motion-safe:animate-pulse-ok' : ''}`}
 											>
@@ -660,9 +604,7 @@ export function Today() {
 								{quiet.map((j) => (
 									<m.li
 										key={j.id}
-										{...rowMotion(withdrawing.has(j.id), false)}
-										aria-hidden={withdrawing.has(j.id) || undefined}
-										inert={withdrawing.has(j.id) || undefined}
+										{...foldMotion(withdrawing.has(j.id), still)}
 										className="flex items-center overflow-hidden border-b border-border last:border-b-0"
 									>
 										<Link
