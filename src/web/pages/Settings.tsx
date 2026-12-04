@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { Navigate, NavLink, useNavigate, useParams } from 'react-router';
 import { SectionCard, SettingRow } from '@/components/section-card';
 import { Segmented } from '@/components/segmented';
+import { TitleRow } from '@/components/title-row';
 import { Button } from '@/components/ui/button';
 import { api } from '@/lib/api';
 import { useTheme } from '@/lib/theme';
@@ -134,11 +135,12 @@ function Frame({ active, index }: { active: SectionId; index: boolean }) {
 		return true;
 	};
 	return (
-		<div className="mx-auto max-w-5xl">
+		<div className="mx-auto max-w-6xl">
 			{index ? (
-				<h1 className="text-heading font-semibold">Settings</h1>
+				<TitleRow title="Settings" />
 			) : (
-				<>
+				// On a phone, the way back sits above the title, as a header with it.
+				<div>
 					<NavLink
 						to="/settings"
 						onClick={(e) => !mayLeave(null) && e.preventDefault()}
@@ -147,13 +149,17 @@ function Frame({ active, index }: { active: SectionId; index: boolean }) {
 						<ChevronLeft className="size-4" aria-hidden />
 						Settings
 					</NavLink>
-					<h1 className="text-heading font-semibold">
-						<span className="md:hidden">
-							{SETTINGS_SECTIONS.find((s) => s.id === active)?.label}
-						</span>
-						<span className="hidden md:inline">Settings</span>
-					</h1>
-				</>
+					<TitleRow
+						title={
+							<>
+								<span className="md:hidden">
+									{SETTINGS_SECTIONS.find((s) => s.id === active)?.label}
+								</span>
+								<span className="hidden md:inline">Settings</span>
+							</>
+						}
+					/>
+				</div>
 			)}
 			{index && <SectionList />}
 			<div

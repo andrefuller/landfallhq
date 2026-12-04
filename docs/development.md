@@ -45,4 +45,4 @@ Before a pull request, run all four: `pnpm check && pnpm typecheck && TZ=UTC pnp
 | `src/server/db/migrations/` | SQL migrations, run on start-up |
 | `docs/` | User and operator docs |
 
-The seven main pages (Today, Review, Pipeline, Contacts, DOL, Offers and Analytics) share one frame: centred at `max-w-6xl` while loading, after a failed load and with a job open, and opening with `TitleRow` (`src/web/components/title-row.tsx`). Beside the title go at most three controls, at most one of them a filled primary button (a switch counts as one), each 44px tall on a phone. `src/web/pages/page-layout.test.tsx` checks all of it.
+The main pages (Today, Review, Pipeline, Contacts, DOL, Offers, Analytics and Settings) share one frame: centred at `max-w-6xl` while loading, after a failed load and with a job open, and opening with `TitleRow` (`src/web/components/title-row.tsx`). Beside the title go at most three controls, at most one of them a filled primary button (a switch counts as one), each 44px tall on a phone. `src/web/pages/page-layout.test.tsx` checks all of it.

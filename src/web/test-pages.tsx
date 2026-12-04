@@ -1,6 +1,6 @@
 import { render, screen, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
-import { MemoryRouter } from 'react-router';
+import { MemoryRouter, Route, Routes } from 'react-router';
 import { expect } from 'vitest';
 import type { JobListItem, StatusRow, TodayResponse } from '../shared/api';
 import { todayIn } from '../shared/dates';
@@ -13,12 +13,14 @@ import {
 	ridgeline,
 } from './features/offers/fixtures';
 import { DolProvider } from './lib/dol';
+import { ThemeProvider } from './lib/theme';
 import { Analytics } from './pages/Analytics';
 import { Contacts } from './pages/Contacts';
 import { Dol } from './pages/Dol';
 import { Offers } from './pages/Offers';
 import { Pipeline } from './pages/Pipeline';
 import { Review } from './pages/Review';
+import { Settings } from './pages/Settings';
 import { Today } from './pages/Today';
 import { json, mockRoutes } from './test-api';
 
@@ -29,7 +31,8 @@ export type PageName =
 	| 'Contacts'
 	| 'DOL'
 	| 'Offers'
-	| 'Analytics';
+	| 'Analytics'
+	| 'Settings';
 
 export const PAGES: PageName[] = [
 	'Today',
@@ -39,6 +42,7 @@ export const PAGES: PageName[] = [
 	'DOL',
 	'Offers',
 	'Analytics',
+	'Settings',
 ];
 
 const TZ = 'America/New_York';
@@ -139,11 +143,11 @@ const contact = {
 	lastInteractionDate: '2026-11-01',
 };
 
-type Routes = Parameters<typeof mockRoutes>[0];
+type MockRoutes = Parameters<typeof mockRoutes>[0];
 
 /** The answers each page needs to draw its loaded state, with as many title-row actions as it offers. */
-export function loadedRoutes(page: PageName): Routes {
-	const common: Routes = {
+export function loadedRoutes(page: PageName): MockRoutes {
+	const common: MockRoutes = {
 		'GET /api/settings': () => ({
 			dol: { enabled: true, timeZone: TZ, required: 3 },
 			matches: { paused: false },
@@ -151,7 +155,7 @@ export function loadedRoutes(page: PageName): Routes {
 		'GET /api/statuses': () => ({ statuses }),
 		'POST /api/mail/sync-sent': () => ({ skipped: 'recent' }),
 	};
-	const own: Record<PageName, Routes> = {
+	const own: Record<PageName, MockRoutes> = {
 		Today: { 'GET /api/today': () => today },
 		Review: {
 			'GET /api/matches/facets': () => ({ facets: [] }),
@@ -168,17 +172,19 @@ export function loadedRoutes(page: PageName): Routes {
 			'GET /api/analytics?range=8w': () => analyticsResponse(),
 			'GET /api/analytics?range=4w': () => ({ ...analyticsResponse(), range: '4w' }),
 		},
+		// General, the section /settings opens on, needs only the settings and the version.
+		Settings: { 'GET /api/version': () => ({ version: '1.0.0', commit: 'abc1234' }) },
 	};
 	return { ...common, ...own[page] };
 }
 
 /** The page's own first request never answering, so it stays in its loading state. */
-export function pendingRoutes(page: PageName, key: string): Routes {
+export function pendingRoutes(page: PageName, key: string): MockRoutes {
 	return { ...loadedRoutes(page), [key]: () => new Promise(() => {}) };
 }
 
 /** The page's own first request failing. */
-export function failingRoutes(page: PageName, key: string): Routes {
+export function failingRoutes(page: PageName, key: string): MockRoutes {
 	return { ...loadedRoutes(page), [key]: () => json(500, { error: 'internal' }) };
 }
 
@@ -190,6 +196,12 @@ const element: Record<PageName, () => ReactNode> = {
 	DOL: () => <Dol />,
 	Offers: () => <Offers />,
 	Analytics: () => <Analytics />,
+	// Settings reads its section from the route.
+	Settings: () => (
+		<Routes>
+			<Route path="/settings/:section?" element={<Settings />} />
+		</Routes>
+	),
 };
 
 export const PATH: Record<PageName, string> = {
@@ -200,17 +212,24 @@ export const PATH: Record<PageName, string> = {
 	DOL: '/dol',
 	Offers: '/offers',
 	Analytics: '/analytics',
+	Settings: '/settings',
 };
 
 /** Renders a page inside a stand-in for the app shell's <main>, which holds every page. */
-export function renderPage(page: PageName, routes: Routes = loadedRoutes(page), url = PATH[page]) {
+export function renderPage(
+	page: PageName,
+	routes: MockRoutes = loadedRoutes(page),
+	url = PATH[page],
+) {
 	mockRoutes(routes);
 	render(
-		<MemoryRouter initialEntries={[url]}>
-			<DolProvider>
-				<main data-testid="main">{element[page]()}</main>
-			</DolProvider>
-		</MemoryRouter>,
+		<ThemeProvider>
+			<MemoryRouter initialEntries={[url]}>
+				<DolProvider>
+					<main data-testid="main">{element[page]()}</main>
+				</DolProvider>
+			</MemoryRouter>
+		</ThemeProvider>,
 	);
 	return screen.getByTestId('main');
 }
