@@ -14,8 +14,8 @@ import {
 	useState,
 } from 'react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router';
-import { CompanyLogo } from '@/components/CompanyLogo';
 import { BlurSwap } from '@/components/blur-swap';
+import { CompanyLogo } from '@/components/CompanyLogo';
 import { ChipSearch } from '@/components/chip-search';
 import { shortDate } from '@/components/form';
 import { LoadError, Loading } from '@/components/load-error';
