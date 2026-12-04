@@ -1,4 +1,6 @@
+import { cn } from 'cn';
 import { CheckIcon, ExternalLinkIcon } from 'lucide-react';
+import { m, useReducedMotion } from 'motion/react';
 import { useState } from 'react';
 import { CompanyLogo } from '@/components/CompanyLogo';
 import { Badge } from '@/components/ui/badge';
@@ -12,6 +14,8 @@ import {
 	DialogTitle,
 } from '@/components/ui/dialog';
 import { ApiError, api } from '@/lib/api';
+import { foldMotion, OPEN, pulseClass, SHUT } from '@/lib/fold';
+import { GROW_MS } from '@/lib/motion-timing';
 import type { InterviewKind } from '../../../shared/api';
 import { INTERVIEW_KIND_LABELS } from '../../../shared/api-values';
 import type { EmailCard as Card, ProposalItem } from '../../../shared/mail';
@@ -39,19 +43,35 @@ export function EmailCard({
 	onChange,
 	onStale,
 	onSettling,
+	leaving = false,
+	pulsing = false,
+	onFold,
+	onUnfold,
 }: {
 	card: Card;
 	timeZone: string;
 	onChange: (next: Card | null, notice?: string) => void;
 	onStale: () => void;
 	onSettling?: () => void;
+	/** Closed: folding away before the server answers. */
+	leaving?: boolean;
+	/** Just changed (an undo, made automatic): flashes once. */
+	pulsing?: boolean;
+	onFold?: () => void;
+	/** Closing it failed: it grows back. */
+	onUnfold?: () => void;
 }) {
+	const still = useReducedMotion() ?? false;
 	const { mail, job, round, done, ask } = card;
 	const [off, setOff] = useState<Set<number>>(new Set());
 	const [edits, setEdits] = useState<Record<number, Edit>>({});
 	const [tucked, setTucked] = useState(false);
 	const [asking, setAsking] = useState(false);
 	const [busy, setBusy] = useState(false);
+	// A card folding away stays shut to clicks until it has gone.
+	const locked = busy || leaving;
+	// Review was pressed: Your OK wipes open where the tucked line was.
+	const [reviewed, setReviewed] = useState(false);
 	const [error, setError] = useState('');
 	// Confirming "Mark as Offer" plays Flag raised here; the card leaves after the follow-up.
 	const [offerMoment, setOfferMoment] = useState(false);
@@ -60,12 +80,13 @@ export function EmailCard({
 	const blocked = ticked.map((p) => problem(p, edits[p.id] ?? {})).find(Boolean) ?? null;
 
 	/** Runs one request with the card locked; a 409 other than `no_undo` means the card is stale. */
-	async function run(what: string, go: () => Promise<void>) {
+	async function run(what: string, go: () => Promise<void>, failed?: () => void) {
 		setBusy(true);
 		setError('');
 		try {
 			await go();
 		} catch (err) {
+			failed?.();
 			const code = errorCode(err);
 			if (code === 'no_undo') setError(NO_UNDO);
 			else if (code === 'conflict') onStale();
@@ -126,11 +147,18 @@ export function EmailCard({
 			} else onChange(null);
 		});
 
-	const leave = (path: 'got-it' | 'done') =>
-		run('close it', async () => {
-			await api.send('POST', `/api/mail/${mail.id}/${path}`);
-			onChange(null);
-		});
+	// Closing the email folds it away at once; it grows back if that fails.
+	const leave = (path: 'got-it' | 'done') => {
+		onFold?.();
+		return run(
+			'close it',
+			async () => {
+				await api.send('POST', `/api/mail/${mail.id}/${path}`);
+				onChange(null);
+			},
+			onUnfold,
+		);
+	};
 
 	const notThisJob = () =>
 		run('move it', async () => {
@@ -161,7 +189,7 @@ export function EmailCard({
 
 	if (offerMoment)
 		return (
-			<li className="px-g21 py-g13">
+			<m.li {...foldMotion(leaving, still)} className="overflow-hidden px-g21 py-g13">
 				<OfferMoment
 					job={{ id: job.id, title: job.title, company: job.company }}
 					onClose={() => onChange(null)}
@@ -175,11 +203,15 @@ export function EmailCard({
 					</div>
 					<p className="font-medium text-body">{mail.subject || '(no subject)'}</p>
 				</OfferMoment>
-			</li>
+			</m.li>
 		);
 
 	return (
-		<li className="grid gap-g5 py-g13">
+		<m.li
+			{...foldMotion(leaving, still)}
+			data-pulse={pulsing ? 'ok' : undefined}
+			className={cn('grid gap-g5 overflow-hidden py-g13', pulsing && pulseClass)}
+		>
 			<div className="grid gap-g5 px-g21">
 				<div className="flex min-w-0 items-center gap-g8 text-body">
 					<CompanyLogo name={job.company} logoUrl={job.logoUrl} />
@@ -224,7 +256,7 @@ export function EmailCard({
 							variant="ghost"
 							size="sm"
 							className="h-11 md:h-8"
-							disabled={busy}
+							disabled={locked}
 							onClick={() => setAsking(true)}
 						>
 							Not this job
@@ -245,7 +277,7 @@ export function EmailCard({
 									size="sm"
 									className="h-11 md:h-8"
 									aria-label={`Undo: ${what}`}
-									disabled={busy}
+									disabled={locked}
 									onClick={() => void undo(p)}
 								>
 									Undo
@@ -264,13 +296,21 @@ export function EmailCard({
 							type="button"
 							variant="outline"
 							className={btn}
-							onClick={() => setTucked(false)}
+							onClick={() => {
+								setReviewed(true);
+								setTucked(false);
+							}}
 						>
 							Review
 						</Button>
 					</div>
 				) : (
-					<>
+					<m.div
+						className="grid gap-g5 overflow-hidden"
+						initial={reviewed && !still ? SHUT : false}
+						animate={OPEN}
+						transition={{ duration: GROW_MS / 1000, ease: 'easeOut' }}
+					>
 						<div className="mt-g8 flex items-center gap-g8 px-g21">
 							<h3 className="font-semibold text-muted-foreground text-small uppercase tracking-wide">
 								Your OK
@@ -299,7 +339,7 @@ export function EmailCard({
 								onAutomatic={() => void automatic(p)}
 							/>
 						))}
-					</>
+					</m.div>
 				))}
 
 			{error && !asking && (
@@ -316,7 +356,7 @@ export function EmailCard({
 					<Button
 						type="button"
 						className={btn}
-						disabled={busy}
+						disabled={locked}
 						onClick={() => void leave('got-it')}
 					>
 						Got it
@@ -328,7 +368,7 @@ export function EmailCard({
 						<Button
 							type="button"
 							className={btn}
-							disabled={busy || ticked.length === 0 || blocked !== null}
+							disabled={locked || ticked.length === 0 || blocked !== null}
 							onClick={() => void confirm()}
 						>
 							Confirm {ticked.length}
@@ -340,7 +380,7 @@ export function EmailCard({
 							type="button"
 							variant="ghost"
 							className={`${btn} md:ml-auto`}
-							disabled={busy}
+							disabled={locked}
 							onClick={() => void leave('done')}
 						>
 							Nothing else to do with this email
@@ -369,7 +409,7 @@ export function EmailCard({
 							type="button"
 							variant="outline"
 							className={btn}
-							disabled={busy}
+							disabled={locked}
 							onClick={() => setAsking(false)}
 						>
 							Cancel
@@ -378,7 +418,7 @@ export function EmailCard({
 							type="button"
 							variant="destructive"
 							className={btn}
-							disabled={busy}
+							disabled={locked}
 							onClick={() => void notThisJob()}
 						>
 							Undo and move to Unmatched
@@ -386,7 +426,7 @@ export function EmailCard({
 					</DialogFooter>
 				</DialogContent>
 			</Dialog>
-		</li>
+		</m.li>
 	);
 }
 

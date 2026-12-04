@@ -1,19 +1,34 @@
 import { cn } from 'cn';
 import { MailIcon } from 'lucide-react';
+import { m, useReducedMotion } from 'motion/react';
 import { useState } from 'react';
 import { Link } from 'react-router';
+import { BlurSwap } from '@/components/blur-swap';
 import { CompanyLogo } from '@/components/CompanyLogo';
 import { selectCls } from '@/components/form';
 import { Button } from '@/components/ui/button';
 import { ApiError, api } from '@/lib/api';
+import { foldMotion, OPEN, pulseClass, SHUT, usePulses } from '@/lib/fold';
+import { GROW_MS } from '@/lib/motion-timing';
 import type { InterviewRow, TodayResponse } from '../../../shared/api';
 import { markOpened, shortDay } from '../drafts/DraftsCard';
 import { kindLabel } from './InterviewForm';
 
 type Round = TodayResponse['interviews'][number];
 
-/** A round's outcome or thank-you changed: the page reloads. */
-type Props = { i: Round; when: string; href: string; onChanged: () => Promise<unknown> };
+/**
+ * A round's outcome or thank-you changed: the page reloads. `leaveOnAnswer`: the round leaves the
+ * list once it has an outcome (How did it go?), so it folds away as it's answered.
+ */
+type Props = {
+	i: Round;
+	when: string;
+	href: string;
+	onChanged: () => Promise<unknown>;
+	leaveOnAnswer?: boolean;
+};
+
+const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 const OUTCOME_CHIP: Partial<Record<InterviewRow['outcome'], string>> = {
 	passed: 'bg-ok/15 text-ok',
@@ -119,12 +134,25 @@ export function RejectJobAsk({
  * A round that is over (or already has its outcome), under "Earlier today": muted, with what's left
  * to do after it — the outcome, and the thank-you — in place of the prep brief.
  */
-export function EarlierRound({ i, when, href, onChanged }: Props) {
+export function EarlierRound({ i, when, href, onChanged, leaveOnAnswer = false }: Props) {
 	const [busy, setBusy] = useState(false);
 	const [error, setError] = useState('');
 	const [askReject, setAskReject] = useState<number | null>(null);
+	const still = useReducedMotion() ?? false;
+	// The outcome just picked shows at once, before the server answers; it goes back if that fails.
+	const [picked, setPicked] = useState<Round['outcome'] | null>(null);
+	// Answered under How did it go?: folding away.
+	const [out, setOut] = useState(false);
+	const { pulsing, pulse } = usePulses<number>();
 
-	async function run(f: () => Promise<unknown>, failed: string, reload = true) {
+	/** Folds the round away, then reloads the page that no longer lists it. */
+	async function leave() {
+		setOut(true);
+		await wait(still ? 0 : GROW_MS);
+		await onChanged();
+	}
+
+	async function run(f: () => Promise<unknown>, failed: string, reload = true, undo?: () => void) {
 		if (busy) return;
 		setBusy(true);
 		setError('');
@@ -132,6 +160,7 @@ export function EarlierRound({ i, when, href, onChanged }: Props) {
 			await f();
 			if (reload) await onChanged();
 		} catch (err) {
+			undo?.();
 			// Drafted meanwhile (the mail check, or another tab): show where it is.
 			if (err instanceof ApiError && err.code === 'already_drafted') await onChanged();
 			else setError(failed);
@@ -141,11 +170,21 @@ export function EarlierRound({ i, when, href, onChanged }: Props) {
 	}
 
 	// Rejected, while the question about the job is open (the page reloads once it's answered).
-	const outcome = askReject !== null ? 'rejected' : i.outcome;
+	const outcome = askReject !== null ? 'rejected' : (picked ?? i.outcome);
 	const chip = OUTCOME_CHIP[outcome];
 	const ty = thankYouLine(i.thankYou ?? null);
+	const tyKey = i.thankYou
+		? [i.thankYou.state, i.thankYou.gone, i.thankYou.confirmOwn].join(' ')
+		: 'none';
 	return (
-		<li className="flex flex-wrap gap-g13 border-b border-border bg-muted/40 px-g21 py-g13 last:border-b-0 md:flex-nowrap">
+		<m.li
+			{...foldMotion(out, still)}
+			data-pulse={pulsing(i.id) ? 'ok' : undefined}
+			className={cn(
+				'flex flex-wrap gap-g13 overflow-hidden border-b border-border bg-muted/40 px-g21 py-g13 last:border-b-0 md:flex-nowrap',
+				pulsing(i.id) && pulseClass,
+			)}
+		>
 			<span className="opacity-60">
 				<CompanyLogo name={i.job.company} logoUrl={i.job.logoUrl} />
 			</span>
@@ -168,20 +207,37 @@ export function EarlierRound({ i, when, href, onChanged }: Props) {
 						<select
 							aria-label={`Outcome of ${i.job.company} round ${i.round}`}
 							className={cn(selectCls, 'h-11 w-auto text-small md:h-8')}
-							value={i.outcome}
-							disabled={busy}
-							onChange={(e) =>
+							value={picked ?? i.outcome}
+							disabled={busy || out}
+							onChange={(e) => {
+								const value = e.target.value as Round['outcome'];
+								setPicked(value);
+								// Under How did it go? an answer folds the round away at once (Rejected may ask first).
+								const folding = !!leaveOnAnswer && value !== 'pending' && value !== 'rejected';
+								if (folding) setOut(true);
 								void run(
 									async () => {
-										const ask = await saveOutcome(i.id, e.target.value);
+										const [ask] = await Promise.all([
+											saveOutcome(i.id, value),
+											folding ? wait(still ? 0 : GROW_MS) : null,
+										]);
 										// The question stays on screen: a past round leaves Today once reloaded.
 										if (ask !== null) setAskReject(ask);
-										else await onChanged();
+										else if (leaveOnAnswer && !folding) await leave();
+										else {
+											await onChanged();
+											if (!folding) pulse(i.id);
+										}
+										setPicked(null);
 									},
 									"Couldn't save the outcome. Try again.",
 									false,
-								)
-							}
+									() => {
+										setPicked(null);
+										setOut(false);
+									},
+								);
+							}}
 						>
 							<option value="pending">Outcome?</option>
 							<option value="passed">Passed</option>
@@ -189,19 +245,32 @@ export function EarlierRound({ i, when, href, onChanged }: Props) {
 							<option value="cancelled">Cancelled</option>
 						</select>
 					)}
-					<span>{ty ?? 'No thank-you yet'}</span>
+					{/* Where the thank-you stands blur-crossfades as it moves on. */}
+					<BlurSwap swapKey={tyKey}>
+						<span>{ty ?? 'No thank-you yet'}</span>
+					</BlurSwap>
 				</span>
 				{askReject !== null && (
-					<div className="mt-g5">
+					<m.div
+						// The question wipes open under the outcome.
+						initial={still ? false : SHUT}
+						animate={OPEN}
+						transition={{ duration: GROW_MS / 1000, ease: 'easeOut' }}
+						className="mt-g5 overflow-hidden"
+					>
 						<RejectJobAsk
 							jobId={i.jobId}
 							statusId={askReject}
 							onDone={async () => {
+								if (leaveOnAnswer) await leave();
+								else {
+									await onChanged();
+									pulse(i.id);
+								}
 								setAskReject(null);
-								await onChanged();
 							}}
 						/>
-					</div>
+					</m.div>
 				)}
 				{error && (
 					<p role="alert" className="mt-g5 text-destructive text-body">
@@ -217,14 +286,20 @@ export function EarlierRound({ i, when, href, onChanged }: Props) {
 					disabled={busy}
 					onClick={() =>
 						void run(
-							() => api.send('POST', `/api/interviews/${i.id}/thank-you`, {}),
+							async () => {
+								await api.send('POST', `/api/interviews/${i.id}/thank-you`, {});
+								await onChanged();
+								// Drafted: the round flashes as its thank-you line moves on.
+								pulse(i.id);
+							},
 							"Couldn't draft the thank-you. Try again.",
+							false,
 						)
 					}
 				>
 					<MailIcon aria-hidden /> {busy ? 'Drafting…' : 'Draft thank-you'}
 				</Button>
 			)}
-		</li>
+		</m.li>
 	);
 }

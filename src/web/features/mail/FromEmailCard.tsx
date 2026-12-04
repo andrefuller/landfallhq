@@ -1,15 +1,22 @@
 import { ExternalLinkIcon, XIcon } from 'lucide-react';
+import { m } from 'motion/react';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { BlurSwap } from '@/components/blur-swap';
 import { SectionCard } from '@/components/section-card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { api } from '@/lib/api';
+import { foldMotion, OPEN, SHUT, useFold, usePulses } from '@/lib/fold';
+import { GROW_MS } from '@/lib/motion-timing';
 import { getGoogleStatus } from '@/lib/shared-read';
 import type { EmailCard as Card, PendingItem } from '../../../shared/mail';
 import { EmailCard } from './EmailCard';
 import { gmailThreadUrl } from './itemText';
 import { MailProgressLine, useMailProgress } from './MailProgress';
 import { JobLine, MailSource } from './MailSource';
+
+/** The reply's row: `m` is the reply's own name in PendingRow. */
+const Row = m.li;
 
 /**
  * A reply attached to a job that no AI has read yet: no Confirm or Dismiss. One the app gave up
@@ -20,24 +27,35 @@ function PendingRow({
 	timeZone,
 	ollamaReady,
 	onGone,
+	leaving,
+	still,
+	onFold,
+	onUnfold,
 }: {
 	m: PendingItem;
 	timeZone: string;
 	ollamaReady: boolean;
 	onGone: () => void;
+	leaving: boolean;
+	still: boolean;
+	onFold: () => void;
+	onUnfold: () => void;
 }) {
 	const [busy, setBusy] = useState(false);
 	const [error, setError] = useState('');
 	const gotIt = () => {
 		setBusy(true);
 		setError('');
+		// Got it folds the reply away at once; it grows back if that fails.
+		onFold();
 		api.send('POST', `/api/mail/${m.id}/got-it`).then(onGone, () => {
+			onUnfold();
 			setBusy(false);
 			setError("Couldn't close it. Try again.");
 		});
 	};
 	return (
-		<li className="grid gap-g8 px-g21 py-g13">
+		<Row {...foldMotion(leaving, still)} className="grid gap-g8 overflow-hidden px-g21 py-g13">
 			<div className="flex min-w-0 items-center gap-g8">
 				<div className="min-w-0 flex-1">
 					<JobLine job={m.job} />
@@ -89,7 +107,7 @@ function PendingRow({
 						: 'Attached to the job, but not read yet. Start Ollama and the next mail check reads it.'}
 				</p>
 			)}
-		</li>
+		</Row>
 	);
 }
 
@@ -120,6 +138,10 @@ export function FromEmailCard({
 	const [ollamaReady, setOllamaReady] = useState(true);
 	const [notice, setNotice] = useState('');
 	const [failed, setFailed] = useState(false);
+	// Cards and replies folding away once closed, and cards that just changed (each flashes once).
+	const cardsOut = useFold<number>();
+	const repliesOut = useFold<number>();
+	const { pulsing, pulse } = usePulses<number>();
 
 	// Cards playing the offer moment (or showing its follow-up): a confirm handled their email, so a
 	// reload (a finished mail check, another card gone stale) no longer lists them. They stay, in
@@ -161,7 +183,10 @@ export function FromEmailCard({
 		(c) => !forJob || (c.job.id === jobId && (c.ask.length > 0 || settling.current.has(c.mail.id))),
 	);
 	const unread = pending.filter((m) => !forJob || m.jobId === jobId);
-	const waiting = shown.reduce((n, c) => n + c.ask.length, 0);
+	// The count leaves out cards already folding away.
+	const waiting = shown
+		.filter((c) => !cardsOut.leaving.has(c.mail.id))
+		.reduce((n, c) => n + c.ask.length, 0);
 	const checking = !forJob && progress?.running === true && progress.kind === 'check';
 	if (shown.length === 0 && unread.length === 0 && !checking && !notice) {
 		if (!failed) return null;
@@ -186,11 +211,22 @@ export function FromEmailCard({
 		<SectionCard
 			title="From your email"
 			info="Replies from companies in your pipeline. The app logs what is safe and undoable on its own; anything else waits for your OK."
-			meta={waiting > 0 ? `${waiting} to confirm` : undefined}
+			meta={
+				waiting > 0 ? (
+					<BlurSwap swapKey={String(waiting)}>{waiting} to confirm</BlurSwap>
+				) : undefined
+			}
 		>
 			<MailProgressLine progress={progress} />
 			{notice && (
-				<div role="status" className="flex items-start gap-g8 px-g21 py-g13 text-body">
+				<m.div
+					// The notice wipes open below the progress line.
+					initial={cardsOut.still ? false : SHUT}
+					animate={OPEN}
+					transition={{ duration: GROW_MS / 1000, ease: 'easeOut' }}
+					role="status"
+					className="flex items-start gap-g8 overflow-hidden px-g21 py-g13 text-body"
+				>
 					<p className="min-w-0 flex-1">{notice}</p>
 					<Button
 						type="button"
@@ -202,7 +238,7 @@ export function FromEmailCard({
 					>
 						<XIcon aria-hidden />
 					</Button>
-				</div>
+				</m.div>
 			)}
 			{shown.length + unread.length > 0 && (
 				<ul className="divide-y divide-border">
@@ -217,13 +253,24 @@ export function FromEmailCard({
 							}}
 							onChange={(next, note) => {
 								if (!next && settling.current.delete(c.mail.id)) onSettling?.(false);
-								setCards((list) =>
-									(list ?? []).flatMap((x) => (x.mail.id !== c.mail.id ? [x] : next ? [next] : [])),
-								);
+								if (next) {
+									// Changed and saved: it flashes.
+									setCards((list) => (list ?? []).map((x) => (x.mail.id !== c.mail.id ? x : next)));
+									pulse(c.mail.id);
+								}
+								// Closed: it folds away, then leaves the list.
+								else
+									cardsOut.gone(c.mail.id, () =>
+										setCards((list) => (list ?? []).filter((x) => x.mail.id !== c.mail.id)),
+									);
 								setNotice(note ?? '');
 								onChanged?.();
 							}}
 							onStale={load}
+							leaving={cardsOut.leaving.has(c.mail.id)}
+							pulsing={pulsing(c.mail.id)}
+							onFold={() => cardsOut.fold(c.mail.id)}
+							onUnfold={() => cardsOut.unfold(c.mail.id)}
 						/>
 					))}
 					{unread.map((m) => (
@@ -232,7 +279,13 @@ export function FromEmailCard({
 							m={m}
 							timeZone={timeZone}
 							ollamaReady={ollamaReady}
-							onGone={() => setPending((list) => list.filter((x) => x.id !== m.id))}
+							onGone={() =>
+								repliesOut.gone(m.id, () => setPending((list) => list.filter((x) => x.id !== m.id)))
+							}
+							leaving={repliesOut.leaving.has(m.id)}
+							still={repliesOut.still}
+							onFold={() => repliesOut.fold(m.id)}
+							onUnfold={() => repliesOut.unfold(m.id)}
 						/>
 					))}
 				</ul>

@@ -42,6 +42,7 @@ The app reads company replies and recruiter outreach, and writes drafts. Connect
 - **Undo** reverses only what the app did and leaves your later changes.
 - **Not this job** undoes everything the email did, removes it from the job's activity and sends it to Unmatched.
 - **Your OK:** edit the items, then **Confirm N** applies the ticked ones. A new round with no time needs one first. **Not now** hides the questions; **Nothing else to do with this email** clears the card.
+- **Got it** and **Nothing else to do with this email** fold the card away at once, and bring it back with a note if that can't be saved. A card flashes green when an **Undo** or **Make this automatic** lands.
 - **Make this automatic** saves that preference and does the item now.
 - Prep tips go to the round's notes, or the job's notes if no round.
 - The same card shows on the job page, and its lines stay on the job's **Activity** tab for 7 days.

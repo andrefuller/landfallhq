@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 import type { CalendarAskItem } from '../../../shared/calendar';
@@ -64,4 +64,40 @@ describe('CalendarAsksCard', () => {
 		expect(await screen.findByRole('alert')).toHaveTextContent("Couldn't save that. Try again.");
 		expect(screen.getByText('Add round on Thu 11/12 2:00 PM?')).toBeInTheDocument();
 	});
+
+	it('an answer folds the question away before the server answers, and the count drops', async () => {
+		const confirm = held();
+		mockRoutes({
+			'GET /api/calendar/asks': () => ({ asks: [addRound, cancelled] }),
+			'POST /api/calendar/asks/1/confirm': confirm.route,
+		});
+		render(<CalendarAsksCard timeZone={TZ} />);
+		await userEvent.click(await screen.findByRole('button', { name: 'Add round' }));
+		expect(screen.getAllByRole('listitem')).toHaveLength(1);
+		await waitFor(() => expect(screen.queryByText('2 to answer')).toBeNull());
+		expect(screen.getByText('1 to answer')).toBeInTheDocument();
+		await confirm.answer({ ok: true });
+	});
+
+	it('a failed answer grows the question back, ready to answer again', async () => {
+		mockRoutes({
+			'GET /api/calendar/asks': () => ({ asks: [addRound] }),
+			'POST /api/calendar/asks/1/confirm': () => json(500, { error: 'boom' }),
+		});
+		render(<CalendarAsksCard timeZone={TZ} />);
+		await userEvent.click(await screen.findByRole('button', { name: 'Add round' }));
+		await screen.findByRole('alert');
+		expect(screen.getAllByRole('listitem')).toHaveLength(1);
+		expect(screen.getByRole('button', { name: 'Add round' })).toBeEnabled();
+	});
 });
+
+/** A route held open until the test answers it. */
+function held() {
+	let answer: (r: unknown) => void = () => {};
+	const route = () =>
+		new Promise((r) => {
+			answer = r;
+		});
+	return { route, answer: (r: unknown) => act(async () => answer(r)) };
+}
