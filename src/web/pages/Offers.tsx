@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { ActionMenu } from '@/components/action-menu';
 import { LoadError, Loading } from '@/components/load-error';
+import { TitleRow } from '@/components/title-row';
 import { Button } from '@/components/ui/button';
 import {
 	Dialog,
@@ -181,8 +182,7 @@ export function Offers() {
 
 	return (
 		<section className="mx-auto grid max-w-6xl grid-cols-[minmax(0,1fr)] gap-g21">
-			<div className="flex flex-wrap items-center justify-between gap-g13">
-				<h1 className="text-heading font-semibold">Offers</h1>
+			<TitleRow title="Offers">
 				{hasAny && adders}
 				{past.length > 0 && (
 					<label className="flex min-h-11 cursor-pointer items-center gap-g8 text-body md:min-h-9">
@@ -195,7 +195,7 @@ export function Offers() {
 						Show past offers
 					</label>
 				)}
-			</div>
+			</TitleRow>
 			{error && <LoadError what="the latest offers" onRetry={() => void reload()} />}
 			{deleteError && (
 				<p role="alert" className="text-body text-destructive">

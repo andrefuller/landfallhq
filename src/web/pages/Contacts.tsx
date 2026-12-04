@@ -14,6 +14,7 @@ import { CompanyLogo } from '@/components/CompanyLogo';
 import { ChipSearch } from '@/components/chip-search';
 import { Field, shortDate } from '@/components/form';
 import { LoadError, Loading } from '@/components/load-error';
+import { TitleRow } from '@/components/title-row';
 import { Button } from '@/components/ui/button';
 import {
 	Dialog,
@@ -220,13 +221,12 @@ export function Contacts() {
 	const onOpenRow = useCallback((id: number) => openRef.current(id), []);
 
 	return (
-		<section className="mx-auto max-w-5xl">
-			<div className="flex items-center justify-between gap-g13">
-				<h1 className="text-heading font-semibold">Contacts</h1>
+		<section className="mx-auto max-w-6xl">
+			<TitleRow title="Contacts">
 				<Button className="h-11 md:h-9" onClick={() => setAdding(true)}>
 					<PlusIcon aria-hidden /> Add contact
 				</Button>
-			</div>
+			</TitleRow>
 			{error && (
 				<div className="mt-g13">
 					<LoadError what="your contacts" onRetry={() => void refresh()} />

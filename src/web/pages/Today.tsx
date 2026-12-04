@@ -7,6 +7,7 @@ import { BlurSwap } from '@/components/blur-swap';
 import { CompanyLogo } from '@/components/CompanyLogo';
 import { weekday } from '@/components/form';
 import { LoadError, Loading } from '@/components/load-error';
+import { TitleRow } from '@/components/title-row';
 import { Button } from '@/components/ui/button';
 import { api } from '@/lib/api';
 import { foldMotion, toggled, useFold, usePulses } from '@/lib/fold';
@@ -414,9 +415,7 @@ export function Today() {
 			<div className="grid grid-cols-[minmax(0,1fr)] items-end gap-g21 xl:grid-cols-[minmax(0,1.618fr)_minmax(0,1fr)] xl:gap-g34">
 				<div className="min-w-0">
 					<p className="text-small text-muted-foreground">{longDate(data.today)}</p>
-					<h1 className="text-heading font-semibold">
-						{greeting(timeZone)}, {data.greetingName}.
-					</h1>
+					<TitleRow title={`${greeting(timeZone)}, ${data.greetingName}.`} />
 					<p className="text-body text-muted-foreground">
 						{interviews.length > 0
 							? `${plural(interviews.length, 'interview')} today.`

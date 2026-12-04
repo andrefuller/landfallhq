@@ -1,5 +1,6 @@
 import { cn } from 'cn';
 import { LoadError, Loading } from '@/components/load-error';
+import { TitleRow } from '@/components/title-row';
 import { Button, buttonVariants } from '@/components/ui/button';
 import {
 	ANALYTICS_RANGES,
@@ -200,8 +201,7 @@ export function Analytics() {
 		data.recruiter.jobs === 0;
 	return (
 		<section className="mx-auto grid max-w-6xl grid-cols-[minmax(0,1fr)] gap-g21">
-			<div className="flex flex-wrap items-center justify-between gap-g13">
-				<h1 className="text-heading font-semibold">Analytics</h1>
+			<TitleRow title="Analytics">
 				<RangeSwitch
 					range={range}
 					layoffSet={data.layoffSet}
@@ -215,7 +215,7 @@ export function Analytics() {
 				>
 					{phone ? 'CSV' : 'Export CSV'}
 				</a>
-			</div>
+			</TitleRow>
 			{error ? (
 				<div
 					role="alert"
