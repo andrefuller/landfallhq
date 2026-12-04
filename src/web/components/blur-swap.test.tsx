@@ -3,10 +3,13 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { SWAP_MS } from '@/lib/motion-timing';
 import { BlurSwap } from './blur-swap';
 
-const motion = vi.hoisted(() => ({ still: false }));
+const motion = vi.hoisted(() => ({ still: false, calls: 0 }));
 vi.mock('motion/react', async (actual) => ({
 	...(await actual<typeof import('motion/react')>()),
-	useReducedMotion: () => motion.still,
+	useReducedMotion: () => {
+		motion.calls++;
+		return motion.still;
+	},
 }));
 
 afterEach(() => {
@@ -49,5 +52,12 @@ describe('BlurSwap', () => {
 			</BlurSwap>,
 		);
 		expect(screen.queryByText('Applied')).toBeNull();
+	});
+
+	it('renders once when its parent re-renders with the same key', () => {
+		const { rerender } = render(<BlurSwap swapKey="a">{<b>Applied</b>}</BlurSwap>);
+		motion.calls = 0;
+		rerender(<BlurSwap swapKey="a">{<b>Applied</b>}</BlurSwap>);
+		expect(motion.calls).toBe(1);
 	});
 });

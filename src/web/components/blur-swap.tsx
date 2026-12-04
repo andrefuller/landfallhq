@@ -1,5 +1,5 @@
 import { m, useReducedMotion } from 'motion/react';
-import { type ReactNode, useEffect, useState } from 'react';
+import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { SWAP_MS } from '@/lib/motion-timing';
 
 const CLEAR = { opacity: 1, filter: 'blur(0px)' };
@@ -21,12 +21,18 @@ export function BlurSwap({
 	children: ReactNode;
 }) {
 	const still = useReducedMotion() ?? false;
-	const [current, setCurrent] = useState({ key: swapKey, node: children });
+	// What was last on screen, kept outside state so a parent's re-render costs one render here.
+	const last = useRef<{ key: string; node: ReactNode }>({ key: swapKey, node: children });
+	useLayoutEffect(() => {
+		last.current = { key: swapKey, node: children };
+	});
+	const [shownKey, setShownKey] = useState(swapKey);
 	const [old, setOld] = useState<{ key: string; node: ReactNode } | null>(null);
-	if (swapKey !== current.key) {
-		setOld(still || quiet ? null : current);
-		setCurrent({ key: swapKey, node: children });
-	} else if (children !== current.node) setCurrent({ key: swapKey, node: children });
+	// Only a new key sets state while rendering: the content it replaces fades out.
+	if (swapKey !== shownKey) {
+		setShownKey(swapKey);
+		setOld(still || quiet ? null : last.current);
+	}
 	useEffect(() => {
 		if (!old) return;
 		const t = setTimeout(() => setOld(null), SWAP_MS);
