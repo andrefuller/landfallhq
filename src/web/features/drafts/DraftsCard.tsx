@@ -1,6 +1,8 @@
 import { cn } from 'cn';
 import { CheckIcon, ExternalLinkIcon } from 'lucide-react';
+import { m, useReducedMotion } from 'motion/react';
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import { BlurSwap } from '@/components/blur-swap';
 import { selectCls } from '@/components/form';
 import { SectionCard } from '@/components/section-card';
 import { Badge } from '@/components/ui/badge';
@@ -10,6 +12,7 @@ import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { ApiError, api } from '@/lib/api';
 import { emailTypo } from '@/lib/email-typo';
+import { GROW_MS, PULSE_MS } from '@/lib/motion-timing';
 import type { AiError } from '../../../shared/ai';
 import type { JobContactRole } from '../../../shared/api';
 import { daysBetween, todayIn } from '../../../shared/dates';
@@ -27,6 +30,35 @@ import {
 	splitKept,
 	toggleKept,
 } from '../tailor/shared';
+
+// A draft leaving (dismissed, answered) shrinks shut with a wipe; the notes box wipes open.
+const SHUT = { height: 0, clipPath: 'inset(0 0 100% 0)' };
+const OPEN = { height: 'auto', clipPath: 'inset(0 0 0% 0)' };
+
+/** How a draft's row moves: shrinking away while it leaves, and flashing once when it changed. */
+type RowLife = {
+	leaving: boolean;
+	pulsing: boolean;
+	/** Starts the row folding away, before the server answers. */
+	onFold: (id: number) => void;
+	/** The answer failed: the row grows back. */
+	onUnfold: (id: number) => void;
+};
+
+function rowProps({ leaving, pulsing }: RowLife, still: boolean) {
+	return {
+		initial: false as const,
+		animate: leaving ? SHUT : OPEN,
+		transition: { duration: still ? 0 : GROW_MS / 1000, ease: 'easeOut' as const },
+		'aria-hidden': leaving || undefined,
+		inert: leaving || undefined,
+		'data-pulse': pulsing ? 'ok' : undefined,
+		className: cn(
+			'grid gap-g8 overflow-hidden px-g21 py-g13',
+			pulsing && 'motion-safe:animate-pulse-ok',
+		),
+	};
+}
 
 /** What the notes box knows about edits made in Gmail. */
 type GmailCheck = 'idle' | 'checking' | 'same' | 'changed' | 'failed' | 'synced';
@@ -351,26 +383,34 @@ function QuestionRow({
 	timeZone,
 	onGone,
 	onAnswered,
+	life,
 }: {
 	d: DraftItem;
 	timeZone: string;
 	onGone: (id: number) => void;
 	/** After their own email was confirmed or not: the list is read again (a No leaves a draft). */
 	onAnswered: () => void;
+	life: RowLife;
 }) {
+	const still = useReducedMotion() ?? false;
 	const [busy, setBusy] = useState(false);
 	const [error, setError] = useState('');
 
 	type Answer = { label: string; path: string; body?: { yes: boolean } };
+	// A question folding away stays shut to clicks until it has gone.
+	const shut = busy || life.leaving;
 	async function answer(a: Answer) {
-		if (busy) return;
+		if (shut) return;
 		setBusy(true);
 		setError('');
+		// An answer that closes the question folds it away at once (Yes and No reload the list).
+		if (!a.body) life.onFold(d.id);
 		try {
 			await api.send('POST', `/api/drafts/${d.id}/${a.path}`, a.body);
 			if (a.body) onAnswered();
 			else onGone(d.id);
 		} catch (err) {
+			if (!a.body) life.onUnfold(d.id);
 			setError(failure(err));
 		} finally {
 			setBusy(false);
@@ -402,7 +442,7 @@ function QuestionRow({
 					? leftover(`You sent your own thank-you on ${on}.`)
 					: leftover(`Sent on ${on}. The draft is still in Gmail.`);
 	return (
-		<li className="grid gap-g8 px-g21 py-g13">
+		<m.li {...rowProps(life, still)}>
 			<div className="flex min-w-0 flex-wrap items-center gap-g8">
 				<DraftHead d={d} timeZone={timeZone} />
 			</div>
@@ -414,20 +454,20 @@ function QuestionRow({
 				</p>
 			)}
 			<div className="grid grid-cols-2 gap-g8">
-				<Button type="button" className={btn} disabled={busy} onClick={() => void answer(yes)}>
+				<Button type="button" className={btn} disabled={shut} onClick={() => void answer(yes)}>
 					{yes.label}
 				</Button>
 				<Button
 					type="button"
 					variant="outline"
 					className={btn}
-					disabled={busy}
+					disabled={shut}
 					onClick={() => void answer(no)}
 				>
 					{no.label}
 				</Button>
 			</div>
-		</li>
+		</m.li>
 	);
 }
 
@@ -436,12 +476,15 @@ function DraftRow({
 	timeZone,
 	onChange,
 	onGone,
+	life,
 }: {
 	d: DraftItem;
 	timeZone: string;
 	onChange: (d: DraftItem) => void;
 	onGone: (id: number) => void;
+	life: RowLife;
 }) {
+	const still = useReducedMotion() ?? false;
 	const [busy, setBusy] = useState(false);
 	const [error, setError] = useState('');
 	const [editing, setEditing] = useState(false);
@@ -451,7 +494,15 @@ function DraftRow({
 	const [guiding, setGuiding] = useState(false);
 	// The email shows three lines; Show full email opens the rest when it is longer than that.
 	const [fullBody, setFullBody] = useState(false);
+	// Closing it, the email shrinks back before it is clamped to three lines again.
+	const [shrinking, setShrinking] = useState(false);
 	const [clipped, setClipped] = useState(false);
+	const [heights, setHeights] = useState<{ clamped: number; full: number } | null>(null);
+	useEffect(() => {
+		if (!shrinking) return;
+		const t = setTimeout(() => setShrinking(false), still ? 0 : GROW_MS);
+		return () => clearTimeout(t);
+	}, [shrinking, still]);
 	const bodyRef = useRef<HTMLParagraphElement>(null);
 	const [notes, setNotes] = useState(d.guidance ?? '');
 	// Was the draft changed in Gmail? Looked up when the notes box opens, since Redraft replaces it.
@@ -483,7 +534,8 @@ function DraftRow({
 		}
 	}
 	const id = useId();
-	const working = busy || d.working;
+	// A draft folding away stays shut to clicks until it has gone.
+	const working = busy || d.working || life.leaving;
 
 	async function patch(p: DraftPatch) {
 		setBusy(true);
@@ -502,6 +554,8 @@ function DraftRow({
 	async function act(action: 'redraft' | 'dismiss', guidance?: string) {
 		setBusy(true);
 		setError('');
+		// Dismissing folds the draft away at once; it comes back if that fails.
+		if (action === 'dismiss') life.onFold(d.id);
 		try {
 			await api.send(
 				'POST',
@@ -519,6 +573,7 @@ function DraftRow({
 				});
 			}
 		} catch (err) {
+			if (action === 'dismiss') life.onUnfold(d.id);
 			setError(
 				action === 'dismiss' && !(err instanceof ApiError && err.code.startsWith('google'))
 					? "Couldn't dismiss it. Try again."
@@ -537,14 +592,17 @@ function DraftRow({
 	// biome-ignore lint/correctness/useExhaustiveDependencies: d.body changes what is measured.
 	useLayoutEffect(() => {
 		const el = bodyRef.current;
-		if (!el || fullBody || blocked) return;
-		const measure = () => setClipped(el.scrollHeight > el.clientHeight + 1);
+		if (!el || fullBody || shrinking || blocked) return;
+		const measure = () => {
+			setClipped(el.scrollHeight > el.clientHeight + 1);
+			setHeights({ clamped: el.clientHeight, full: el.scrollHeight });
+		};
 		measure();
 		if (typeof ResizeObserver === 'undefined') return;
 		const ro = new ResizeObserver(measure);
 		ro.observe(el);
 		return () => ro.disconnect();
-	}, [d.body, fullBody, blocked]);
+	}, [d.body, fullBody, shrinking, blocked]);
 	const actions = [
 		d.gmailUrl && (
 			<Button key="open" asChild className={btn}>
@@ -592,9 +650,9 @@ function DraftRow({
 		<Button
 			key="dismiss"
 			type="button"
-			variant="outline"
-			className={btn}
-			disabled={busy}
+			variant="ghost"
+			className={cn(btn, 'text-muted-foreground')}
+			disabled={busy || life.leaving}
 			onClick={() => act('dismiss')}
 		>
 			Dismiss
@@ -602,19 +660,24 @@ function DraftRow({
 	].filter(Boolean);
 
 	return (
-		<li className="grid gap-g8 px-g21 py-g13">
+		<m.li {...rowProps(life, still)}>
 			<div className="flex min-w-0 flex-wrap items-center gap-g8">
 				<DraftHead d={d} timeZone={timeZone} />
-				{d.state === 'in_gmail' && (
-					<Badge variant="outline" className="ml-auto border-ok/40 bg-ok/10 text-ok">
-						<CheckIcon aria-hidden /> In Gmail
-					</Badge>
-				)}
-				{blocked && (
-					<Badge variant="outline" className="ml-auto border-warn/40 bg-warn/10 text-warn">
-						Not in Gmail yet
-					</Badge>
-				)}
+				{/* Where it stands blur-crossfades as it changes (a fix lands it in Gmail). */}
+				<span className="ml-auto">
+					<BlurSwap swapKey={d.state === 'in_gmail' ? 'in' : blocked ? 'blocked' : 'none'}>
+						{d.state === 'in_gmail' && (
+							<Badge variant="outline" className="border-ok/40 bg-ok/10 text-ok">
+								<CheckIcon aria-hidden /> In Gmail
+							</Badge>
+						)}
+						{blocked && (
+							<Badge variant="outline" className="border-warn/40 bg-warn/10 text-warn">
+								Not in Gmail yet
+							</Badge>
+						)}
+					</BlurSwap>
+				</span>
 			</div>
 
 			{d.state === 'needs_contact' && (
@@ -681,23 +744,39 @@ function DraftRow({
 			) : (
 				<>
 					<p className="font-semibold text-body">{d.subject}</p>
-					<p
-						ref={bodyRef}
-						id={`${id}-body`}
-						className={cn(
-							'whitespace-pre-line border-border border-l-2 pl-g8 text-muted-foreground text-body',
-							!blocked && !fullBody && 'line-clamp-3',
-						)}
+					{/* Show full email grows this same paragraph open, and shrinks it back. */}
+					<m.div
+						data-expanded={String(fullBody)}
+						className="overflow-hidden"
+						initial={false}
+						animate={
+							heights && (clipped || fullBody)
+								? { height: fullBody ? heights.full : heights.clamped }
+								: undefined
+						}
+						transition={{ duration: still ? 0 : GROW_MS / 1000, ease: 'easeOut' }}
 					>
-						<Marked text={d.body} terms={issueTerms(active)} tone="issue" />
-					</p>
+						<p
+							ref={bodyRef}
+							id={`${id}-body`}
+							className={cn(
+								'whitespace-pre-line border-border border-l-2 pl-g8 text-muted-foreground text-body',
+								!blocked && !fullBody && !shrinking && 'line-clamp-3',
+							)}
+						>
+							<Marked text={d.body} terms={issueTerms(active)} tone="issue" />
+						</p>
+					</m.div>
 					{!blocked && (clipped || fullBody) && (
 						<button
 							type="button"
 							className="justify-self-start text-primary text-small underline-offset-4 hover:underline"
 							aria-expanded={fullBody}
 							aria-controls={`${id}-body`}
-							onClick={() => setFullBody((v) => !v)}
+							onClick={() => {
+								if (fullBody) setShrinking(true);
+								setFullBody(!fullBody);
+							}}
 						>
 							{fullBody ? 'Show less' : 'Show full email'}
 						</button>
@@ -717,8 +796,12 @@ function DraftRow({
 			)}
 
 			{guiding ? (
-				<form
-					className="grid gap-g8"
+				<m.form
+					// The notes box wipes open where Redraft was tapped.
+					initial={still ? false : SHUT}
+					animate={OPEN}
+					transition={{ duration: GROW_MS / 1000, ease: 'easeOut' }}
+					className="grid gap-g8 overflow-hidden"
 					onSubmit={(e) => {
 						e.preventDefault();
 						void act('redraft', notes);
@@ -794,7 +877,7 @@ function DraftRow({
 							Cancel
 						</Button>
 					</div>
-				</form>
+				</m.form>
 			) : (
 				d.guidance && (
 					<p className="line-clamp-2 text-muted-foreground text-small">
@@ -831,7 +914,7 @@ function DraftRow({
 			>
 				{actions}
 			</div>
-		</li>
+		</m.li>
 	);
 }
 
@@ -850,6 +933,41 @@ export function DraftsCard({
 }) {
 	const [drafts, setDrafts] = useState<DraftItem[]>([]);
 	const [failed, setFailed] = useState(false);
+	const still = useReducedMotion() ?? false;
+	// Drafts folding away (dismissed or answered), and ones that just changed: each flashes once.
+	const [leaving, setLeaving] = useState<ReadonlySet<number>>(new Set());
+	const [pulses, setPulses] = useState<ReadonlySet<number>>(new Set());
+	const timers = useRef(new Set<ReturnType<typeof setTimeout>>());
+	useEffect(() => {
+		const all = timers.current;
+		return () => {
+			for (const t of all) clearTimeout(t);
+		};
+	}, []);
+	const later = (f: () => void, ms: number) => {
+		const t = setTimeout(() => {
+			timers.current.delete(t);
+			f();
+		}, ms);
+		timers.current.add(t);
+	};
+	const toggle = (set: ReadonlySet<number>, id: number, on: boolean) => {
+		const next = new Set(set);
+		if (on) next.add(id);
+		else next.delete(id);
+		return next;
+	};
+	const pulse = (id: number) => {
+		setPulses((p) => toggle(p, id, true));
+		later(() => setPulses((p) => toggle(p, id, false)), PULSE_MS);
+	};
+	// A redraft that was running and has landed without an error flashes its draft.
+	const wasWorking = useRef(new Set<number>());
+	// biome-ignore lint/correctness/useExhaustiveDependencies: runs as the list changes; pulse is stable in effect.
+	useEffect(() => {
+		for (const d of drafts) if (wasWorking.current.has(d.id) && !d.working && !d.error) pulse(d.id);
+		wasWorking.current = new Set(drafts.filter((d) => d.working).map((d) => d.id));
+	}, [drafts]);
 
 	const load = useCallback(() => {
 		api.get<{ drafts: DraftItem[] }>('/api/drafts?open=1').then(
@@ -887,18 +1005,39 @@ export function DraftsCard({
 			</p>
 		);
 	if (drafts.length === 0) return null;
-	const toSend = drafts.filter((d) => !isQuestion(d)).length;
-	const gone = (id: number) => setDrafts((list) => list.filter((x) => x.id !== id));
+	const toSend = drafts.filter((d) => !isQuestion(d) && !leaving.has(d.id)).length;
+	// Gone for good: it leaves the list once it has finished folding away.
+	const gone = (id: number) =>
+		later(
+			() => {
+				setDrafts((list) => list.filter((x) => x.id !== id));
+				setLeaving((l) => toggle(l, id, false));
+			},
+			still ? 0 : GROW_MS,
+		);
+	const life = (id: number): RowLife => ({
+		leaving: leaving.has(id),
+		pulsing: pulses.has(id),
+		onFold: (i) => setLeaving((l) => toggle(l, i, true)),
+		onUnfold: (i) => setLeaving((l) => toggle(l, i, false)),
+	});
 	return (
 		<SectionCard
 			title="Drafts to send"
 			info="Follow-ups and thank-yous, checked against your profile. Open each in Gmail, review it and send it yourself. Nothing is sent for you."
-			meta={toSend || undefined}
+			meta={toSend ? <BlurSwap swapKey={String(toSend)}>{toSend}</BlurSwap> : undefined}
 		>
 			<ul className="divide-y divide-border">
 				{drafts.map((d) =>
 					isQuestion(d) ? (
-						<QuestionRow key={d.id} d={d} timeZone={timeZone} onGone={gone} onAnswered={load} />
+						<QuestionRow
+							key={d.id}
+							d={d}
+							timeZone={timeZone}
+							onGone={gone}
+							onAnswered={load}
+							life={life(d.id)}
+						/>
 					) : (
 						<DraftRow
 							key={d.id}
@@ -906,9 +1045,12 @@ export function DraftsCard({
 							timeZone={timeZone}
 							onChange={(next) => {
 								setDrafts((list) => list.map((x) => (x.id === next.id ? next : x)));
+								// A saved change flashes the draft; a redraft flashes when it lands.
 								if (next.working) load();
+								else pulse(next.id);
 							}}
 							onGone={gone}
+							life={life(d.id)}
 						/>
 					),
 				)}

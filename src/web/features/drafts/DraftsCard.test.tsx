@@ -394,7 +394,8 @@ describe('DraftsCard', () => {
 			const less = within(c).getByRole('button', { name: 'Show less' });
 			expect(less).toHaveAttribute('aria-expanded', 'true');
 			await userEvent.click(less);
-			expect(body).toHaveClass('line-clamp-3');
+			// It shrinks back first, then clamps.
+			await waitFor(() => expect(body).toHaveClass('line-clamp-3'));
 		} finally {
 			tall.mockRestore();
 			box.mockRestore();
@@ -435,7 +436,10 @@ describe('DraftsCard', () => {
 		await userEvent.dblClick(within(item).getByRole('button', { name: 'Delete draft' }));
 		expect(calls).toEqual([{ method: 'POST', url: '/api/drafts/1/delete-draft', body: undefined }]);
 		await act(async () => {});
-		expect(screen.queryByRole('region', { name: 'Drafts to send' })).toBeNull();
+		// The last draft folds away first; then the card goes.
+		await waitFor(() =>
+			expect(screen.queryByRole('region', { name: 'Drafts to send' })).toBeNull(),
+		);
 	});
 
 	it('their own thank-you: Keep closes it here and leaves Gmail alone', async () => {
@@ -448,7 +452,10 @@ describe('DraftsCard', () => {
 		await userEvent.click(within(item).getByRole('button', { name: 'Keep' }));
 		expect(calls).toEqual([{ method: 'POST', url: '/api/drafts/1/keep-draft', body: undefined }]);
 		await act(async () => {});
-		expect(screen.queryByRole('region', { name: 'Drafts to send' })).toBeNull();
+		// The last draft folds away first; then the card goes.
+		await waitFor(() =>
+			expect(screen.queryByRole('region', { name: 'Drafts to send' })).toBeNull(),
+		);
 	});
 
 	it('a failed Delete draft says so and keeps the question', async () => {
@@ -537,5 +544,133 @@ describe('DraftsCard', () => {
 			{ method: 'POST', url: '/api/drafts/1/confirm-own', body: { yes: false } },
 		]);
 		expect(await screen.findByRole('link', { name: /Open in Gmail/ })).toBeInTheDocument();
+	});
+});
+
+describe('DraftsCard: actions respond at once and confirm', () => {
+	const held = () => {
+		let answer: (r: Response) => void = () => {};
+		const route = () =>
+			new Promise<Response>((r) => {
+				answer = r;
+			});
+		return { route, answer: (r: Response) => act(async () => answer(r)) };
+	};
+	const meta = (c: HTMLElement) => c.querySelector('h2')?.parentElement?.textContent ?? '';
+
+	it('Dismiss folds the draft away before the server answers, and the count drops', async () => {
+		const save = held();
+		mount([thankYou(), thankYou({ id: 2 })], { 'POST /api/drafts/1/dismiss': save.route });
+		const c = await card();
+		expect(meta(c)).toContain('2');
+		const [first] = within(c).getAllByRole('listitem') as HTMLElement[];
+		await userEvent.click(within(first as HTMLElement).getByRole('button', { name: 'Dismiss' }));
+		expect(within(c).getAllByRole('listitem')).toHaveLength(1);
+		// The count crossfades: the old number fades out over a moment.
+		await waitFor(() => expect(meta(c)).not.toContain('2'));
+		expect(meta(c)).toContain('1');
+		await save.answer(json(204, null));
+	});
+
+	it('a failed Dismiss brings the draft back and says so', async () => {
+		mount([thankYou()], { 'POST /api/drafts/1/dismiss': () => json(500, { error: 'boom' }) });
+		const c = await card();
+		await userEvent.click(within(c).getByRole('button', { name: 'Dismiss' }));
+		const item = within(c).getByRole('listitem');
+		expect(await within(item).findByRole('alert')).toHaveTextContent(
+			"Couldn't dismiss it. Try again.",
+		);
+		expect(within(item).getByRole('button', { name: 'Dismiss' })).toBeEnabled();
+	});
+
+	it('I sent it folds the question away before the server answers', async () => {
+		const save = held();
+		mount([thankYou({ gone: true, gmailUrl: null }), thankYou({ id: 2 })], {
+			'POST /api/drafts/1/mark-sent': save.route,
+		});
+		const c = await card();
+		const [first] = within(c).getAllByRole('listitem') as HTMLElement[];
+		await userEvent.click(within(first as HTMLElement).getByRole('button', { name: 'I sent it' }));
+		expect(within(c).getAllByRole('listitem')).toHaveLength(1);
+		await save.answer(json(204, null));
+	});
+
+	it('a failed Delete draft brings the question back', async () => {
+		mount(
+			[thankYou({ state: 'sent', leftover: 'sent_draft', sentOn: '2026-11-16', gmailUrl: null })],
+			{ 'POST /api/drafts/1/delete-draft': () => json(502, { error: 'fetch_failed' }) },
+		);
+		const c = await card();
+		await userEvent.click(within(c).getByRole('button', { name: 'Delete draft' }));
+		expect(await within(c).findByRole('alert')).toBeInTheDocument();
+		expect(within(c).getAllByRole('listitem')).toHaveLength(1);
+	});
+
+	it('a saved edit pulses the draft', async () => {
+		mount([blocked()], {
+			'PATCH /api/drafts/3': () => blocked({ body: 'Hi, I am still keen.', issues: [] }),
+		});
+		const item = within(await card()).getByRole('listitem');
+		await userEvent.click(within(item).getByRole('button', { name: 'Edit' }));
+		await userEvent.click(within(item).getByRole('button', { name: 'Save' }));
+		await waitFor(() => expect(item).toHaveAttribute('data-pulse', 'ok'));
+	});
+
+	it('a redraft that lands pulses the draft', async () => {
+		const { set } = mount([needsContact()], {
+			'POST /api/drafts/2/redraft': () => json(202, { ok: true }),
+		});
+		const c = await card();
+		const item = within(c).getByRole('listitem');
+		set([needsContact({ working: true })]);
+		await userEvent.click(within(item).getByRole('button', { name: 'Redraft' }));
+		await userEvent.click(sendRedraft(item));
+		await within(c).findByText('Redrafting…');
+		set([needsContact({ body: 'Hello again, a new draft.' })]);
+		await within(c).findByText(/Hello again, a new draft/, {}, { timeout: 4000 });
+		await waitFor(() =>
+			expect(within(c).getByRole('listitem')).toHaveAttribute('data-pulse', 'ok'),
+		);
+	});
+
+	it('Open in Gmail is the one filled button; Dismiss steps back', async () => {
+		mount([thankYou({ gmailUrl: 'https://mail.google.com/x' })]);
+		const item = within(await card()).getByRole('listitem');
+		const filled = [...item.querySelectorAll('[data-slot="button"]')].filter(
+			(b) => (b.getAttribute('data-variant') ?? 'default') === 'default',
+		);
+		expect(filled.map((b) => b.textContent?.trim())).toEqual(['Open in Gmail']);
+		expect(within(item).getByRole('button', { name: 'Dismiss' })).toHaveAttribute(
+			'data-variant',
+			'ghost',
+		);
+	});
+
+	it('Show full email grows the same paragraph open, and shrinks it back', async () => {
+		const tall = vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockReturnValue(200);
+		const box = vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(60);
+		try {
+			mount([thankYou()]);
+			const c = await card();
+			const body = within(c)
+				.getByText(/walking me through the roadmap/)
+				.closest('p') as HTMLElement;
+			const frame = body.parentElement as HTMLElement;
+			expect(frame).toHaveAttribute('data-expanded', 'false');
+			await userEvent.click(within(c).getByRole('button', { name: 'Show full email' }));
+			// The same paragraph, grown: not swapped for another.
+			expect(
+				within(c)
+					.getByText(/walking me through the roadmap/)
+					.closest('p'),
+			).toBe(body);
+			expect(frame).toHaveAttribute('data-expanded', 'true');
+			await userEvent.click(within(c).getByRole('button', { name: 'Show less' }));
+			expect(frame).toHaveAttribute('data-expanded', 'false');
+			await waitFor(() => expect(body).toHaveClass('line-clamp-3'));
+		} finally {
+			tall.mockRestore();
+			box.mockRestore();
+		}
 	});
 });

@@ -75,6 +75,7 @@ The app reads company replies and recruiter outreach, and writes drafts. Connect
 - **Draft thank-you** (job page → Interviews) works once the round has started.
 - Goes to the job's Interviewer, else its Recruiter. With neither, pick a contact with an email or **Add someone**.
 - **They asked for** (a round field, e.g. "Send updated resume") goes into the prompt as untrusted text. The draft never claims anything other than the resume is attached.
+- **Dismiss**, and answers that close a question (**I sent it**, **I deleted it**, **Delete draft**, **Keep**), fold the draft away at once; it comes back with a note if the change can't be saved. A draft flashes green when an edit, a recipient, the résumé or a finished redraft is saved.
 - **Redraft** on a draft first asks **What should it say?** Your notes (what you discussed, who to thank, next steps, the tone you want) go into the prompt and stay for later redrafts; clear the box to drop them. The new draft goes through the facts check like any other, so a claim your profile doesn't back is still flagged.
 - Redraft replaces the draft in Gmail with the new version; the box says so. If you edited the draft (in Gmail, or with **Edit**), Redraft revises your wording with your notes instead of starting over. Opening the box checks Gmail: if you changed the draft there, it says so, and **Use Gmail's version** brings your wording into the app without redrafting (Gmail itself is only read).
 - To change the wording yourself, use **Open in Gmail**. A draft the facts check kept out of Gmail has **Edit** instead.
