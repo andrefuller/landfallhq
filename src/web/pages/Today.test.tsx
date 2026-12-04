@@ -608,7 +608,8 @@ describe('Today', () => {
 
 		await user.click(within(agenda).getByRole('checkbox', { name: 'Done: Send portfolio' }));
 		expect(calls).toEqual([{ method: 'PATCH', url: '/api/tasks/3', body: { done: true } }]);
-		expect(within(agenda).queryByText('Send portfolio')).toBeNull();
+		// The row shrinks away first, then leaves.
+		await waitFor(() => expect(within(agenda).queryByText('Send portfolio')).toBeNull());
 		expect(within(tile('Tasks due')).getByText('0')).toBeInTheDocument();
 		expect(screen.getByRole('status')).toHaveTextContent('Done: Send portfolio');
 
@@ -1252,5 +1253,145 @@ describe('Today: quiet jobs and rounds left open', () => {
 			expect(within(earlier).queryByText('Mark the job as Rejected too?')).toBeNull(),
 		);
 		expect(calls.some((c) => c.url === '/api/jobs/3/status')).toBe(false);
+	});
+});
+
+describe('Today: actions respond at once and confirm', () => {
+	beforeEach(() => {
+		vi.useFakeTimers({ shouldAdvanceTime: true, now: new Date('2026-11-05T12:00:00Z') });
+	});
+
+	const task = {
+		id: 3,
+		jobId: 12,
+		contactId: null,
+		title: 'Send portfolio',
+		dueDate: '2026-11-05',
+		doneAt: null,
+		createdAt: 0,
+		overdue: false,
+		job: { title: 'Staff Engineer' },
+		contact: null,
+	};
+	const stale = { ...quietJob, daysQuiet: 25 };
+	const big = (name: string) => tile(name).querySelector('b') as HTMLElement;
+
+	function mountSpoken(body: TodayResponse, routes: Parameters<typeof mockRoutes>[0] = {}) {
+		const calls: Call[] = mockRoutes({
+			'GET /api/today': () => body,
+			'POST /api/mail/sync-sent': () => ({ skipped: 'recent' }),
+			...routes,
+		});
+		render(
+			<MemoryRouter>
+				<Announcer>
+					<Today />
+				</Announcer>
+			</MemoryRouter>,
+		);
+		return calls;
+	}
+
+	it('a ticked task shrinks away while its tile counts down and pulses', async () => {
+		const user = userEvent.setup();
+		mount({ ...empty, tasks: [task] }, { 'PATCH /api/tasks/3': () => task });
+		const agenda = await screen.findByRole('region', { name: "Today's agenda" });
+		await user.click(within(agenda).getByRole('checkbox', { name: 'Done: Send portfolio' }));
+		expect(within(tile('Tasks due')).getByText('0')).toBeInTheDocument();
+		await waitFor(() => expect(tile('Tasks due')).toHaveAttribute('data-pulse', 'ok'));
+		await waitFor(() => expect(within(agenda).queryByText('Send portfolio')).toBeNull());
+	});
+
+	it('Undo brings the task back with a pulse', async () => {
+		const user = userEvent.setup();
+		mount({ ...empty, tasks: [task] }, { 'PATCH /api/tasks/3': () => task });
+		const agenda = await screen.findByRole('region', { name: "Today's agenda" });
+		await user.click(within(agenda).getByRole('checkbox', { name: 'Done: Send portfolio' }));
+		await waitFor(() => expect(within(agenda).queryByText('Send portfolio')).toBeNull());
+		await user.click(screen.getByRole('button', { name: 'Undo' }));
+		const back = await within(agenda).findByText('Send portfolio');
+		await waitFor(() => expect(back.closest('li')).toHaveAttribute('data-pulse', 'ok'));
+	});
+
+	it('Undo while the ticked row is still folding away keeps the task, once', async () => {
+		const user = userEvent.setup();
+		mount({ ...empty, tasks: [task] }, { 'PATCH /api/tasks/3': () => task });
+		const agenda = await screen.findByRole('region', { name: "Today's agenda" });
+		await user.click(within(agenda).getByRole('checkbox', { name: 'Done: Send portfolio' }));
+		await user.click(await screen.findByRole('button', { name: 'Undo' }));
+		await act(async () => vi.advanceTimersByTime(500));
+		expect(within(agenda).getAllByText('Send portfolio')).toHaveLength(1);
+		expect(within(tile('Tasks due')).getByText('1')).toBeInTheDocument();
+	});
+
+	it('Withdraw takes the row away before the save answers, and the Quiet tile counts down', async () => {
+		let answer: (r: Response) => void = () => {};
+		mount(
+			{ ...empty, quiet: [stale] },
+			{
+				'POST /api/jobs/4/status': () =>
+					new Promise<Response>((r) => {
+						answer = r;
+					}),
+			},
+		);
+		const waiting = await screen.findByRole('region', { name: 'Waiting on a reply' });
+		await userEvent.click(within(waiting).getByRole('button', { name: /Withdraw/ }));
+		expect(within(tile('Quiet > 7 days')).getByText('0')).toBeInTheDocument();
+		await waitFor(() =>
+			expect(within(waiting).queryByRole('button', { name: /Withdraw/ })).toBeNull(),
+		);
+		await act(async () => answer(json(200, {})));
+	});
+
+	it('a failed Withdraw brings the row back and says so', async () => {
+		mount(
+			{ ...empty, quiet: [stale] },
+			{ 'POST /api/jobs/4/status': () => new Response(null, { status: 500 }) },
+		);
+		const waiting = await screen.findByRole('region', { name: 'Waiting on a reply' });
+		await userEvent.click(within(waiting).getByRole('button', { name: /Withdraw/ }));
+		expect(await within(waiting).findByRole('alert')).toHaveTextContent(
+			"Couldn't withdraw. Try again.",
+		);
+		expect(within(waiting).getByRole('button', { name: /Withdraw/ })).toBeEnabled();
+		expect(within(tile('Quiet > 7 days')).getByText('1')).toBeInTheDocument();
+	});
+
+	it('a saved Withdraw pulses the Quiet tile and is announced', async () => {
+		let body: TodayResponse = { ...empty, quiet: [stale] };
+		mountSpoken(body, {
+			'GET /api/today': () => body,
+			'POST /api/jobs/4/status': () => {
+				body = { ...body, quiet: [] };
+				return {};
+			},
+		});
+		const waiting = await screen.findByRole('region', { name: 'Waiting on a reply' });
+		await userEvent.click(within(waiting).getByRole('button', { name: /Withdraw/ }));
+		await waitFor(() => expect(tile('Quiet > 7 days')).toHaveAttribute('data-pulse', 'ok'));
+		expect(screen.getByTestId('announcer')).toHaveTextContent(
+			'Withdrew from Linear · Senior Software Engineer',
+		);
+	});
+
+	it('a zero count is muted; a count with something in it is not', async () => {
+		mount({ ...empty, tasks: [task] });
+		await screen.findByRole('region', { name: "Today's agenda" });
+		expect(big('Today')).toHaveClass('text-muted-foreground');
+		expect(big('Tasks due')).not.toHaveClass('text-muted-foreground');
+	});
+
+	it('the tick box and Withdraw are full-size targets on every screen', async () => {
+		mount({ ...empty, tasks: [task], quiet: [stale] });
+		const agenda = await screen.findByRole('region', { name: "Today's agenda" });
+		const box = within(agenda)
+			.getByRole('checkbox', { name: 'Done: Send portfolio' })
+			.closest('label');
+		expect(box).toHaveClass('size-11');
+		expect(box).not.toHaveClass('md:size-9');
+		const withdraw = screen.getByRole('button', { name: /Withdraw/ });
+		expect(withdraw).toHaveClass('h-11');
+		expect(withdraw).not.toHaveClass('md:h-8');
 	});
 });
