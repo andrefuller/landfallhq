@@ -1049,7 +1049,10 @@ describe('Pipeline: Landfall on accepting an offer', () => {
 		await screen.findByRole('button', { name: 'Change status for Staff Engineer' });
 		await wait(LANDFALL_MS.end);
 		expect(screen.queryByRole('dialog', { name: 'Landfall' })).toBeNull();
-		expect(screen.getByTestId('announcer')).toHaveTextContent('');
+		// Only the plain move is said, nothing of Landfall.
+		expect(screen.getByTestId('announcer').textContent).toBe(
+			'Staff Engineer moved to Recruiter Screen',
+		);
 	});
 });
 
@@ -1265,5 +1268,77 @@ describe('Pipeline: moves respond at once', () => {
 		await waitFor(() => expect(screen.queryByText('Applied Job')).toBeNull());
 		expect(screen.getByRole('button', { name: /^Rejected/ })).toHaveTextContent('Rejected1');
 		await server.answer(1, true);
+	});
+});
+
+describe('Pipeline: a saved move pulses', () => {
+	function mountSpoken() {
+		render(
+			<MemoryRouter initialEntries={['/pipeline']}>
+				<Announcer>
+					<Pipeline />
+				</Announcer>
+			</MemoryRouter>,
+		);
+	}
+	const header = (label: RegExp) => screen.getByRole('button', { name: label });
+
+	it('a confirmed move pulses the row, then the pulse goes', async () => {
+		const server = heldMoves([job(1, 'Applied Job', applied)]);
+		mountSpoken();
+		await chooseStatus('Applied Job', 'Recruiter Screen');
+		const row = () => screen.getByText('Applied Job').closest('li') as HTMLElement;
+		expect(row()).not.toHaveAttribute('data-pulse');
+		await server.answer(1, true);
+		await waitFor(() => expect(row()).toHaveAttribute('data-pulse', 'ok'));
+		expect(screen.getByTestId('announcer')).toHaveTextContent(
+			'Applied Job moved to Recruiter Screen',
+		);
+		await waitFor(() => expect(row()).not.toHaveAttribute('data-pulse'), { timeout: 2000 });
+	});
+
+	it('a move into a collapsed group pulses its header', async () => {
+		const server = heldMoves([job(1, 'Applied Job', applied)]);
+		mountSpoken();
+		await chooseStatus('Applied Job', 'Saved');
+		await server.answer(1, true);
+		await waitFor(() => expect(header(/^Saved/)).toHaveAttribute('data-pulse', 'ok'));
+	});
+
+	it('a move into a hidden end group pulses nothing and is announced', async () => {
+		const server = heldMoves([job(1, 'Applied Job', applied), job(2, 'Other Job', applied)]);
+		mountSpoken();
+		await chooseStatus('Applied Job', 'Rejected');
+		await userEvent.click(await screen.findByRole('button', { name: 'Mark rejected' }));
+		await server.answer(1, true);
+		await waitFor(() =>
+			expect(screen.getByTestId('announcer')).toHaveTextContent('Applied Job moved to Rejected'),
+		);
+		expect(document.querySelector('[data-pulse]')).toBeNull();
+	});
+
+	it('a failed move does not pulse', async () => {
+		const server = heldMoves([job(1, 'Applied Job', applied)]);
+		mountSpoken();
+		await chooseStatus('Applied Job', 'Recruiter Screen');
+		await server.answer(1, false);
+		await screen.findByRole('alert');
+		expect(document.querySelector('[data-pulse]')).toBeNull();
+	});
+
+	it('an added job pulses where it lands', async () => {
+		mockApi([job(1, 'Applied Job', applied)], undefined, undefined, [job(9, 'New Job', saved)]);
+		const fetchMock = vi.mocked(fetch);
+		const inner = fetchMock.getMockImplementation();
+		fetchMock.mockImplementation(async (input, init) =>
+			String(input) === '/api/jobs' && init?.method === 'POST'
+				? json(201, { id: 9 })
+				: (inner?.(input, init) as Promise<Response>),
+		);
+		mount('/pipeline?add=1');
+		await userEvent.type(await screen.findByLabelText('Title'), 'New Job');
+		await userEvent.type(screen.getByLabelText('Company'), 'Acme');
+		await userEvent.click(screen.getByRole('button', { name: 'Save job' }));
+		await waitFor(() => expect(header(/^Saved/)).toHaveAttribute('data-pulse', 'ok'));
 	});
 });

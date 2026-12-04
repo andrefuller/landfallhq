@@ -42,6 +42,7 @@ import {
 	SheetTitle,
 } from '@/components/ui/sheet';
 import { ApiError, api } from '@/lib/api';
+import { PULSE_MS } from '@/lib/motion-timing';
 import type { ClosedQuiet, JobDetail, JobListItem, StatusRow } from '../../shared/api';
 import { daysBetween, todayIn } from '../../shared/dates';
 import { AppliedDialog } from '../features/jobs/AppliedDialog';
@@ -152,6 +153,7 @@ const JobRowItem = memo(function JobRowItem({
 	onMomentDone,
 	pending,
 	saving,
+	pulsing,
 	belowFold,
 }: {
 	job: JobListItem;
@@ -160,6 +162,8 @@ const JobRowItem = memo(function JobRowItem({
 	pending: boolean;
 	/** Shown in its new status while the move saves. */
 	saving: boolean;
+	/** Its move (or its adding) was just saved: it flashes once. */
+	pulsing: boolean;
 	/** Past the first screenful of rows: the browser may skip drawing it until it scrolls near. */
 	belowFold: boolean;
 	onSelect: (id: number) => void;
@@ -186,7 +190,8 @@ const JobRowItem = memo(function JobRowItem({
 	return (
 		<li
 			data-job-id={job.id}
-			className={`border-b border-border ${selected ? 'bg-accent' : ''} ${belowFold ? 'below-fold' : ''}`}
+			data-pulse={pulsing ? 'ok' : undefined}
+			className={`border-b border-border ${selected ? 'bg-accent' : ''} ${belowFold ? 'below-fold' : ''} ${pulsing ? 'motion-safe:animate-pulse-ok' : ''}`}
 		>
 			{moment ? (
 				// The flag runs up in the status button, so the row keeps its layout.
@@ -359,6 +364,14 @@ export function Pipeline() {
 		document.querySelector<HTMLElement>(`li[data-job-id="${job.id}"] [aria-haspopup]`)?.focus();
 	}
 	const [landed, setLanded] = useState<JobListItem | null>(null);
+	// A job whose move or adding was just saved: its row (or its group's header) flashes once.
+	const [pulse, setPulse] = useState<{ jobId: number; n: number } | null>(null);
+	const pulseJob = (jobId: number) => setPulse((p) => ({ jobId, n: (p?.n ?? 0) + 1 }));
+	useEffect(() => {
+		if (!pulse) return;
+		const t = setTimeout(() => setPulse(null), PULSE_MS);
+		return () => clearTimeout(t);
+	}, [pulse]);
 	const announce = useAnnounce();
 	const still = useReducedMotion();
 
@@ -381,9 +394,17 @@ export function Pipeline() {
 		await refresh();
 		if (early) place(job.id, null);
 		busy(job.id, false);
+		// Offer and Accepted confirm themselves with their moments.
+		if (moved && status.role !== 'offer' && status.role !== 'accepted') saved(job, status);
 		if (moved && status.role === 'offer') offerMoment(job, moved);
 		// Landfall (spec §4.4): it speaks and plays once per job itself.
 		if (moved && status.role === 'accepted') setLanded(job);
+	}
+
+	/** A move the server confirmed: said aloud, and its row flashes. */
+	function saved(job: JobListItem, status: StatusRow) {
+		announce(`${job.title} moved to ${status.label}`);
+		pulseJob(job.id);
 	}
 
 	/** Flag raised (spec §4.1), once per move to Offer on this device. */
@@ -402,8 +423,10 @@ export function Pipeline() {
 	async function toApplied(job: JobListItem, status: StatusRow) {
 		setActionError('');
 		busy(job.id, true);
+		let moved = false;
 		try {
 			await api.send('POST', `/api/jobs/${job.id}/status`, { statusId: status.id });
+			moved = true;
 		} catch (err) {
 			if (err instanceof ApiError && err.code === 'use_applied_flow') {
 				busy(job.id, false);
@@ -413,6 +436,7 @@ export function Pipeline() {
 		}
 		await refresh();
 		busy(job.id, false);
+		if (moved) saved(job, status);
 	}
 
 	function choose(job: JobListItem, status: StatusRow) {
@@ -601,6 +625,15 @@ export function Pipeline() {
 		[],
 	);
 	const onRowMomentDone = useCallback(() => handlers.current.finishMoment(), []);
+	// Where the pulse shows: the job's row when it is on screen, else its group's header when that
+	// is, else nowhere (the move was still announced).
+	const pulseInRow =
+		pulse !== null &&
+		groups.some(({ s, group }) => isOpen(s) && group.some((j) => j.id === pulse.jobId));
+	const pulseHeader =
+		pulse !== null && !pulseInRow
+			? shownJobs.find((j) => j.id === pulse.jobId)?.statusId
+			: undefined;
 	// biome-ignore lint/correctness/useExhaustiveDependencies: runs when the row goes missing, not per render
 	useEffect(() => {
 		if (moment && !momentShown) finishMoment();
@@ -712,7 +745,8 @@ export function Pipeline() {
 													type="button"
 													aria-expanded={expanded}
 													onClick={() => toggle(s)}
-													className="flex min-h-11 w-full items-center gap-g8 px-g13 text-left"
+													data-pulse={pulseHeader === s.id ? 'ok' : undefined}
+													className={`flex min-h-11 w-full items-center gap-g8 px-g13 text-left ${pulseHeader === s.id ? 'motion-safe:animate-pulse-ok' : ''}`}
 												>
 													<Chevron className="size-4" aria-hidden />
 													{s.label}
@@ -733,6 +767,7 @@ export function Pipeline() {
 															onMomentDone={onRowMomentDone}
 															pending={moving.has(j.id) && !placed.has(j.id)}
 															saving={placed.has(j.id)}
+															pulsing={pulseInRow && pulse?.jobId === j.id}
 															belowFold={(rowsAbove.get(s.id) ?? 0) + i >= FOLD_ROWS}
 														/>
 													))}
@@ -785,9 +820,9 @@ export function Pipeline() {
 							<SheetDescription>Save a job to track it in your pipeline.</SheetDescription>
 						</SheetHeader>
 						<JobForm
-							onSaved={() => {
+							onSaved={(id) => {
 								setAdding(false);
-								void refresh();
+								void refresh().then(() => pulseJob(id));
 							}}
 						/>
 					</SheetContent>
