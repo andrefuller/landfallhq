@@ -133,3 +133,15 @@ is used. Other pages come later, one at a time.
   success (assert a data attribute, not the animation); the menu's order and divider; the single
   toggle's label; Reduce Motion skips the animations.
 - A line in `docs/guide/pipeline.md` if it describes moving a job or the Expand/Collapse buttons.
+
+## Calls made after the builder check
+
+- **The open job's page:** it shares `StatusMenu` and the move logic, so the menu order, the label
+  crossfade and the optimistic move apply there too. The bigger desktop button is for rows only
+  (passed in by the row), so the job page's layout is unchanged. The job page has no row to pulse:
+  its moves are announced, not pulsed.
+- **Offer and Accepted:** no pulse and no "moved to" announcement; their moments already confirm
+  and announce the move.
+- **Menu order when the next status isn't open:** "likely next" is the next visible status by
+  position only when it is an open status. Otherwise (from Offer, or from a closed job) the menu is
+  the open statuses in position order, the divider, then the end statuses in position order.
