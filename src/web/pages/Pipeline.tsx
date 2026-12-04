@@ -19,6 +19,7 @@ import { CompanyLogo } from '@/components/CompanyLogo';
 import { ChipSearch } from '@/components/chip-search';
 import { shortDate } from '@/components/form';
 import { LoadError, Loading } from '@/components/load-error';
+import { TitleRow } from '@/components/title-row';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
@@ -706,7 +707,7 @@ export function Pipeline() {
 
 	return (
 		<QuietSettings.Provider value={quietSettings}>
-			<section className={selectedJobId === null ? 'mx-auto max-w-5xl' : 'mx-auto max-w-6xl'}>
+			<section className="mx-auto max-w-6xl">
 				{selectedJobId !== null ? (
 					<JobPanel
 						jobId={selectedJobId}
@@ -718,12 +719,11 @@ export function Pipeline() {
 					/>
 				) : (
 					<>
-						<div className="flex items-center justify-between gap-g13">
-							<h1 className="text-heading font-semibold">Pipeline</h1>
+						<TitleRow title="Pipeline">
 							<Button className="h-11 md:h-9" onClick={() => setAdding(true)}>
 								<PlusIcon aria-hidden /> Add job
 							</Button>
-						</div>
+						</TitleRow>
 						{error && (
 							<div className="mt-g13">
 								<LoadError what="your jobs" onRetry={() => void retry()} />

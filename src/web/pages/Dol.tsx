@@ -3,6 +3,7 @@ import { useSearchParams } from 'react-router';
 import { capitalize } from '@/components/form';
 import { LoadError, Loading } from '@/components/load-error';
 import { Segmented } from '@/components/segmented';
+import { TitleRow } from '@/components/title-row';
 import { Button } from '@/components/ui/button';
 import {
 	Dialog,
@@ -286,21 +287,21 @@ export function Dol() {
 	return (
 		<section className="mx-auto grid max-w-6xl grid-cols-[minmax(0,1fr)] gap-g21">
 			<div>
-				<h1 className="text-heading font-semibold">DOL work search</h1>
+				<TitleRow title="DOL work search">
+					<Segmented
+						label="View"
+						value={view}
+						options={[
+							{ value: 'week', label: 'Week' },
+							{ value: 'audit', label: 'Audit' },
+						]}
+						onChange={setView}
+					/>
+				</TitleRow>
 				<p className="text-body text-muted-foreground">
 					Entries only come from things you did and confirmed. Unknown fields stay blank.
 				</p>
 			</div>
-			<Segmented
-				label="View"
-				className="justify-self-start"
-				value={view}
-				options={[
-					{ value: 'week', label: 'Week' },
-					{ value: 'audit', label: 'Audit' },
-				]}
-				onChange={setView}
-			/>
 			{view === 'audit' && <AuditView />}
 			{view === 'week' && loadError && <LoadError what="this week" onRetry={retry} />}
 			{view === 'week' && !data && !loadError && <Loading />}
