@@ -1,5 +1,6 @@
 import { ArrowRightLeftIcon, PencilIcon, Trash2Icon } from 'lucide-react';
-import { useRef, useState } from 'react';
+import { m } from 'motion/react';
+import { useEffect, useRef, useState } from 'react';
 import { ActionMenu } from '@/components/action-menu';
 import { shortDate } from '@/components/form';
 import { Button } from '@/components/ui/button';
@@ -13,6 +14,7 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { api } from '@/lib/api';
+import { foldMotion, pulseClass, useFold, usePulses } from '@/lib/fold';
 import type { TaskRow } from '../../../shared/api';
 import { MoveTaskDialog } from './MoveTaskDialog';
 
@@ -21,58 +23,27 @@ const btn = 'h-11 md:h-9';
 function DeleteTaskDialog({
 	task,
 	onOpenChange,
-	onDeleted,
+	onConfirm,
 }: {
 	task: TaskRow | null;
 	onOpenChange: (open: boolean) => void;
-	onDeleted: () => void;
+	/** Deleting doesn't wait here: the list folds the row away and says if it fails. */
+	onConfirm: (task: TaskRow) => void;
 }) {
-	const [busy, setBusy] = useState(false);
-	const [error, setError] = useState('');
 	if (!task) return null;
-
-	async function remove() {
-		if (!task) return;
-		setBusy(true);
-		setError('');
-		try {
-			await api.send('DELETE', `/api/tasks/${task.id}`);
-			setBusy(false);
-			onDeleted();
-		} catch {
-			setBusy(false);
-			setError("Couldn't delete this task. Try again.");
-		}
-	}
-
 	return (
-		<Dialog open onOpenChange={(o) => !busy && onOpenChange(o)}>
+		<Dialog open onOpenChange={onOpenChange}>
 			<DialogContent>
 				<DialogHeader>
 					<DialogTitle>{`Delete "${task.title}"?`}</DialogTitle>
 					<DialogDescription>This can't be undone.</DialogDescription>
 				</DialogHeader>
-				{error && (
-					<p role="alert" className="text-destructive text-body">
-						{error}
-					</p>
-				)}
 				<DialogFooter>
-					<Button
-						variant="outline"
-						className={btn}
-						disabled={busy}
-						onClick={() => onOpenChange(false)}
-					>
+					<Button variant="outline" className={btn} onClick={() => onOpenChange(false)}>
 						Cancel
 					</Button>
-					<Button
-						variant="destructive"
-						className={btn}
-						disabled={busy}
-						onClick={() => void remove()}
-					>
-						{busy ? 'Deleting…' : 'Delete task'}
+					<Button variant="destructive" className={btn} onClick={() => onConfirm(task)}>
+						Delete task
 					</Button>
 				</DialogFooter>
 			</DialogContent>
@@ -176,12 +147,33 @@ export function TaskList({
 	// A second Add while the first is out would add the task twice.
 	const adding = useRef(false);
 	const [busy, setBusy] = useState(false);
-	const sorted = tasks.toSorted((a, b) => Number(a.doneAt !== null) - Number(b.doneAt !== null));
+	const { leaving, fold, unfold, still } = useFold<number>();
+	const { pulsing, pulse } = usePulses<number>();
+	// Ticks shown before the server has them; each goes once the tasks agree with it.
+	const [ticked, setTicked] = useState<ReadonlyMap<number, boolean>>(new Map());
+	useEffect(() => {
+		setTicked((now) => {
+			const next = new Map(now);
+			for (const t of tasks) if (now.get(t.id) === (t.doneAt !== null)) next.delete(t.id);
+			return next.size === now.size ? now : next;
+		});
+	}, [tasks]);
+	const isDone = (t: TaskRow) => ticked.get(t.id) ?? t.doneAt !== null;
+	// A task just added: it flashes when the reload brings it in.
+	const fresh = useRef<number | null>(null);
+	useEffect(() => {
+		if (fresh.current !== null && tasks.some((t) => t.id === fresh.current)) {
+			pulse(fresh.current);
+			fresh.current = null;
+		}
+	}, [tasks, pulse]);
+	const sorted = tasks.toSorted((a, b) => Number(isDone(a)) - Number(isDone(b)));
 
 	async function run(action: () => Promise<unknown>, failure: string) {
 		setError('');
 		try {
 			await action();
+			// The tasks the parent reloads drop this tick's override, so it can't flicker back.
 			onChange();
 			return true;
 		} catch {
@@ -190,22 +182,50 @@ export function TaskList({
 		}
 	}
 
+	function untick(id: number) {
+		setTicked((now) => {
+			const next = new Map(now);
+			next.delete(id);
+			return next;
+		});
+	}
+
+	async function tick(t: TaskRow, done: boolean) {
+		setTicked((now) => new Map(now).set(t.id, done));
+		const ok = await run(
+			() => api.send('PATCH', `/api/tasks/${t.id}`, { done }),
+			"Couldn't update that task.",
+		);
+		if (ok) pulse(t.id);
+		else untick(t.id);
+	}
+
+	/** Folds the row away now; it comes back if the server says no. */
+	async function remove(t: TaskRow) {
+		setDeleting(null);
+		fold(t.id);
+		const ok = await run(
+			() => api.send('DELETE', `/api/tasks/${t.id}`),
+			"Couldn't delete that task.",
+		);
+		if (!ok) unfold(t.id);
+	}
+
 	async function add(e: React.FormEvent) {
 		e.preventDefault();
 		const t = title.trim();
 		if (!t || adding.current) return;
 		adding.current = true;
 		setBusy(true);
-		const ok = await run(
-			() =>
-				api.send('POST', '/api/tasks', {
-					title: t,
-					...(dueDate ? { dueDate } : {}),
-					...(jobId !== undefined ? { jobId } : {}),
-					...(contactId !== undefined ? { contactId } : {}),
-				}),
-			"Couldn't add that task.",
-		);
+		const ok = await run(async () => {
+			const created = await api.send<TaskRow>('POST', '/api/tasks', {
+				title: t,
+				...(dueDate ? { dueDate } : {}),
+				...(jobId !== undefined ? { jobId } : {}),
+				...(contactId !== undefined ? { contactId } : {}),
+			});
+			fresh.current = created.id;
+		}, "Couldn't add that task.");
 		adding.current = false;
 		setBusy(false);
 		if (!ok) return;
@@ -219,65 +239,81 @@ export function TaskList({
 				<p className="text-body text-muted-foreground">No tasks yet.</p>
 			) : (
 				<ul className="grid gap-g5">
-					{sorted.map((t) =>
-						editing === t.id ? (
-							<li key={t.id}>
-								<EditTaskForm
-									task={t}
-									onCancel={() => setEditing(null)}
-									onDone={() => {
-										setEditing(null);
-										onChange();
-									}}
-								/>
-							</li>
-						) : (
-							<li key={t.id} className="flex min-h-11 items-center gap-g13 md:min-h-9">
-								<input
-									type="checkbox"
-									className="size-4 accent-primary"
-									aria-label={`Done: ${t.title}`}
-									checked={t.doneAt !== null}
-									onChange={(e) =>
-										void run(
-											() => api.send('PATCH', `/api/tasks/${t.id}`, { done: e.target.checked }),
-											"Couldn't update that task.",
-										)
-									}
-								/>
-								<span
-									className={`flex-1 text-body ${t.doneAt !== null ? 'text-muted-foreground line-through' : ''}`}
-								>
-									{t.title}
-								</span>
-								{t.dueDate && (
-									<span className="text-small text-muted-foreground">{shortDate(t.dueDate)}</span>
+					{sorted.map((t) => {
+						const out = leaving.has(t.id);
+						const done = isDone(t);
+						return (
+							<m.li
+								key={t.id}
+								{...foldMotion(out, still)}
+								data-pulse={pulsing(t.id) ? 'ok' : undefined}
+								className={`overflow-hidden rounded-md ${pulsing(t.id) ? pulseClass : ''}`}
+							>
+								{editing === t.id ? (
+									<EditTaskForm
+										task={t}
+										onCancel={() => setEditing(null)}
+										onDone={() => {
+											setEditing(null);
+											pulse(t.id);
+											onChange();
+										}}
+									/>
+								) : (
+									<div className="flex min-h-11 items-center gap-g13 md:min-h-9">
+										<input
+											type="checkbox"
+											className="size-4 accent-primary"
+											aria-label={`Done: ${t.title}`}
+											checked={done}
+											// Leaving: out of reach (inert does it in browsers, this in tests too).
+											disabled={out}
+											onChange={(e) => void tick(t, e.target.checked)}
+										/>
+										<span
+											className={`flex-1 text-body ${done ? 'text-muted-foreground line-through' : ''}`}
+										>
+											{t.title}
+										</span>
+										{t.dueDate && (
+											<span className="text-small text-muted-foreground">
+												{shortDate(t.dueDate)}
+											</span>
+										)}
+										<ActionMenu
+											label={`Actions for ${t.title}`}
+											title={t.title}
+											groups={[
+												{
+													items: [
+														{
+															label: 'Edit',
+															icon: PencilIcon,
+															disabled: out,
+															onSelect: () => setEditing(t.id),
+														},
+														{
+															label: 'Move to…',
+															icon: ArrowRightLeftIcon,
+															disabled: out,
+															onSelect: () => setMoving(t),
+														},
+														{
+															label: 'Delete',
+															icon: Trash2Icon,
+															destructive: true,
+															disabled: out,
+															onSelect: () => setDeleting(t),
+														},
+													],
+												},
+											]}
+										/>
+									</div>
 								)}
-								<ActionMenu
-									label={`Actions for ${t.title}`}
-									title={t.title}
-									groups={[
-										{
-											items: [
-												{ label: 'Edit', icon: PencilIcon, onSelect: () => setEditing(t.id) },
-												{
-													label: 'Move to…',
-													icon: ArrowRightLeftIcon,
-													onSelect: () => setMoving(t),
-												},
-												{
-													label: 'Delete',
-													icon: Trash2Icon,
-													destructive: true,
-													onSelect: () => setDeleting(t),
-												},
-											],
-										},
-									]}
-								/>
-							</li>
-						),
-					)}
+							</m.li>
+						);
+					})}
 				</ul>
 			)}
 			<form onSubmit={add} className="flex flex-wrap gap-g8">
@@ -302,7 +338,7 @@ export function TaskList({
 					className="h-11 md:h-9"
 					disabled={busy || !title.trim()}
 				>
-					Add task
+					{busy ? 'Adding…' : 'Add task'}
 				</Button>
 			</form>
 			{error && (
@@ -314,6 +350,8 @@ export function TaskList({
 				task={moving}
 				onOpenChange={(o) => !o && setMoving(null)}
 				onMoved={() => {
+					// Moved to another job or person: it leaves this list.
+					if (moving) fold(moving.id);
 					setMoving(null);
 					onChange();
 				}}
@@ -321,10 +359,7 @@ export function TaskList({
 			<DeleteTaskDialog
 				task={deleting}
 				onOpenChange={(o) => !o && setDeleting(null)}
-				onDeleted={() => {
-					setDeleting(null);
-					onChange();
-				}}
+				onConfirm={(t) => void remove(t)}
 			/>
 		</div>
 	);

@@ -301,3 +301,55 @@ describe('ContactPanel: real-user fixes', () => {
 		expect(text.closest('li')).toHaveClass('min-w-0');
 	});
 });
+
+describe('ContactPanel: saves respond and confirm', () => {
+	/** A route that answers only when `release` is called. */
+	function held(answer: () => unknown = () => ({})) {
+		let release: () => void = () => {};
+		const gate = new Promise<void>((r) => {
+			release = r;
+		});
+		return {
+			route: async () => {
+				await gate;
+				return answer();
+			},
+			release: () => release(),
+		};
+	}
+	function show(routes: Record<string, () => unknown>) {
+		mockRoutes({ 'GET /api/contacts/1': () => detail(), ...routes });
+		render(
+			<MemoryRouter>
+				<ContactPanel
+					contactId={1}
+					timeZone="America/New_York"
+					onClose={() => {}}
+					onChanged={() => {}}
+				/>
+			</MemoryRouter>,
+		);
+	}
+
+	it('Save says Saving… while it saves, and Saved flashes once it lands', async () => {
+		const save = held();
+		show({ 'PATCH /api/contacts/1': save.route });
+		await userEvent.type(await screen.findByLabelText('Phone'), '555 0100');
+		await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+		expect(screen.getByRole('button', { name: 'Saving…' })).toBeDisabled();
+		save.release();
+		expect(await screen.findByText('Saved')).toHaveAttribute('data-pulse', 'ok');
+	});
+
+	it('Log activity says Logging… while it saves', async () => {
+		const log = held(() => ({ dol: null, suggestedTask: null }));
+		show({ 'POST /api/interactions': log.route });
+		await userEvent.click(await screen.findByRole('tab', { name: 'Activity' }));
+		await userEvent.type(screen.getByLabelText('Summary'), 'Intro call');
+		await userEvent.click(screen.getByRole('button', { name: 'Log activity' }));
+		expect(screen.getByRole('button', { name: 'Logging…' })).toBeDisabled();
+		log.release();
+		expect(await screen.findByRole('status')).toHaveAttribute('data-pulse', 'ok');
+		expect(screen.getByRole('status')).toHaveTextContent('Logged');
+	});
+});

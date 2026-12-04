@@ -28,11 +28,13 @@ The pipeline is the list of every job you track, grouped by status. Each job ope
 <details>
 <summary><b>Job page and tasks</b></summary>
 
-- On the **People** tab, change each person's role (Recruiter, Hiring manager, Interviewer, Other). A thank-you draft goes to the Interviewer first.
+- On the **People** tab, change each person's role (Recruiter, Hiring manager, Interviewer, Other). A thank-you draft goes to the Interviewer first. A new role shows at once and the row flashes green once it's saved; **Unlink** takes the row away at once. Either comes back with a note if it can't be saved. Someone you **Link** flashes as they appear.
 - On the **Activity** tab, an email from Gmail lists its attachments by file name (or says **No attachments**), so you can see whether your resume went with it. Emails the app read before it kept attachments are checked again in the background, a few with each mail check. One deleted from Gmail since says **Deleted from Gmail**: what went with it can't be known any more.
-- **Delete** on an Activity entry (an email, call, meeting or note) removes it after you confirm. It can't be undone, so what it said is written to the audit log. An entry logged for DOL can't be deleted here: delete its DOL row first. The email itself stays in Gmail.
+- **Delete** on an Activity entry (an email, call, meeting or note) removes it after you confirm: it folds away at once, and comes back with a note if it can't be deleted. **Undo** on something the app did from an email folds it away the same way. It can't be undone, so what it said is written to the audit log. An entry logged for DOL can't be deleted here: delete its DOL row first. The email itself stays in Gmail.
 - What you type on a tab is kept when you switch tabs, until you go back to the list.
 - Each task's ⋯ menu has **Edit** (an empty due date takes it off Today), **Move to…** (to another job or person) and **Delete** (asks first).
+- Ticking a task shows it done at once, and the row flashes green once it's saved; if it can't be saved, the tick comes off and says so. A deleted or moved task folds away at once (a delete that fails brings it back), and an edited or new task flashes once it's saved.
+- The job's and contacts' **Save** buttons say **Saving…** while they save, and **Saved** flashes green when it lands. **Log activity** says **Logging…** the same way.
 
 </details>
 
@@ -57,6 +59,7 @@ The pipeline is the list of every job you track, grouped by status. Each job ope
 - Search with person, company and role chips, or plain text (name, company, title, email, linked job titles).
 - People whose jobs are all closed are hidden until you turn on **Show people from closed jobs (n)**.
 - **Add contact** suggests fixes for common email typos (gmial.com, .con) and refuses addresses that aren't emails.
+- A contact you added or changed flashes green in the list when you close their panel, so you can see where they landed.
 
 <details>
 <summary><b>Merge and delete contacts</b></summary>

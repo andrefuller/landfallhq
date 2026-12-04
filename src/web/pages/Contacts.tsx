@@ -26,6 +26,7 @@ import {
 import { ApiError, api } from '@/lib/api';
 import { useDol } from '@/lib/dol';
 import { emailTypo } from '@/lib/email-typo';
+import { pulseClass, usePulses } from '@/lib/fold';
 import { getSettings } from '@/lib/settings';
 import type { ContactListItem } from '../../shared/api';
 import { ContactPanel } from '../features/contacts/ContactPanel';
@@ -73,15 +74,21 @@ const KINDS: KindDef<ContactListItem>[] = [
 const ContactRow = memo(function ContactRow({
 	contact: c,
 	belowFold,
+	pulsing,
 	onOpen,
 }: {
 	contact: ContactListItem;
+	/** Just changed in its panel: flashes once as the panel closes. */
+	pulsing: boolean;
 	/** Past the first screenful of rows: the browser may skip drawing it until it scrolls near. */
 	belowFold: boolean;
 	onOpen: (id: number) => void;
 }) {
 	return (
-		<li className={`border-b border-border last:border-b-0 ${belowFold ? 'below-fold' : ''}`}>
+		<li
+			data-pulse={pulsing ? 'ok' : undefined}
+			className={`border-b border-border last:border-b-0 ${belowFold ? 'below-fold' : ''} ${pulsing ? pulseClass : ''}`}
+		>
 			<button
 				type="button"
 				onClick={() => onOpen(c.id)}
@@ -129,6 +136,13 @@ export function Contacts() {
 			{ replace: true },
 		);
 	const [adding, setAdding] = useState(false);
+	const { pulsing, pulse } = usePulses<number>();
+	// Contacts added or changed in the panel: each flashes in the list as its panel closes.
+	const touched = useRef(new Set<number>());
+	const closePanel = () => {
+		if (openId !== null && touched.current.delete(openId)) pulse(openId);
+		setOpenId(null);
+	};
 	const [remembered] = useState(() => loadChips(FILTER_KEY));
 	const [chips, setChips] = useState<Chip[]>(remembered.chips);
 	const [showClosed, setShowClosed] = useState(remembered.saved.closed === true);
@@ -273,7 +287,13 @@ export function Contacts() {
 			{shown.length > 0 && (
 				<ul className="mt-g21 overflow-hidden rounded-xl border border-border bg-card">
 					{shown.map((c, i) => (
-						<ContactRow key={c.id} contact={c} belowFold={i >= FOLD_ROWS} onOpen={onOpenRow} />
+						<ContactRow
+							key={c.id}
+							contact={c}
+							belowFold={i >= FOLD_ROWS}
+							pulsing={pulsing(c.id)}
+							onOpen={onOpenRow}
+						/>
 					))}
 				</ul>
 			)}
@@ -282,6 +302,7 @@ export function Contacts() {
 				<AddContactDialog
 					onClose={() => setAdding(false)}
 					onSaved={(id) => {
+						touched.current.add(id);
 						setAdding(false);
 						setOpenId(id);
 						void refresh();
@@ -294,8 +315,11 @@ export function Contacts() {
 					key={openId}
 					contactId={openId}
 					timeZone={timeZone}
-					onClose={() => setOpenId(null)}
-					onChanged={() => void refresh()}
+					onClose={closePanel}
+					onChanged={() => {
+						touched.current.add(openId);
+						void refresh();
+					}}
 					onOpen={setOpenId}
 				/>
 			)}
@@ -382,7 +406,7 @@ function AddContactDialog({
 							Cancel
 						</Button>
 						<Button type="submit" className="h-11 md:h-9" disabled={saving}>
-							Save contact
+							{saving ? 'Saving…' : 'Save contact'}
 						</Button>
 					</DialogFooter>
 				</form>

@@ -1,3 +1,4 @@
+import { m, useReducedMotion } from 'motion/react';
 import { useState } from 'react';
 import { Link } from 'react-router';
 import { Field, selectCls } from '@/components/form';
@@ -6,6 +7,8 @@ import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { api } from '@/lib/api';
 import { useDol } from '@/lib/dol';
+import { OPEN, pulseClass, SHUT } from '@/lib/fold';
+import { GROW_MS } from '@/lib/motion-timing';
 import type { InteractionKind, InteractionResponse } from '../../../shared/api';
 import { todayIn } from '../../../shared/dates';
 
@@ -48,6 +51,14 @@ export function InteractionForm({
 	onLogged: () => void;
 }) {
 	const dol = useDol().enabled;
+	const still = useReducedMotion() ?? false;
+	// What a save brings in (the confirmation, a suggested task) wipes open from the top.
+	const wipe = {
+		initial: still ? (false as const) : SHUT,
+		animate: OPEN,
+		transition: { duration: GROW_MS / 1000, ease: 'easeOut' as const },
+		className: 'overflow-hidden',
+	};
 	const today = todayIn(timeZone);
 	const [kind, setKind] = useState<InteractionKind>('call');
 	const [countsForDol, setCountsForDol] = useState(true);
@@ -186,39 +197,47 @@ export function InteractionForm({
 					</p>
 				)}
 				<Button type="submit" className="h-11 md:h-9" disabled={sending}>
-					Log activity
+					{sending ? 'Logging…' : 'Log activity'}
 				</Button>
 			</form>
 
 			{logged && (
-				<p role="status" className="flex gap-g13 text-body">
-					{logged === 'dol' ? (
-						<>
-							<span>Logged for DOL</span>
-							<Link to="/dol" className="underline">
-								View DOL log
-							</Link>
-						</>
-					) : (
-						<span>Logged</span>
-					)}
-				</p>
+				<m.div {...wipe}>
+					<p
+						role="status"
+						data-pulse="ok"
+						className={`flex w-fit gap-g13 rounded-md px-g5 text-body ${pulseClass}`}
+					>
+						{logged === 'dol' ? (
+							<>
+								<span>Logged for DOL</span>
+								<Link to="/dol" className="underline">
+									View DOL log
+								</Link>
+							</>
+						) : (
+							<span>Logged</span>
+						)}
+					</p>
+				</m.div>
 			)}
 			{suggested && (
-				<div className="flex flex-wrap items-center gap-g8 rounded-md border border-border p-g13 text-body">
-					<span className="flex-1">Add task: {suggested.title}?</span>
-					<Button size="sm" className="h-11 md:h-8" onClick={() => void addTask(suggested)}>
-						Add
-					</Button>
-					<Button
-						size="sm"
-						variant="outline"
-						className="h-11 md:h-8"
-						onClick={() => setSuggested(null)}
-					>
-						Skip
-					</Button>
-				</div>
+				<m.div {...wipe}>
+					<div className="flex flex-wrap items-center gap-g8 rounded-md border border-border p-g13 text-body">
+						<span className="flex-1">Add task: {suggested.title}?</span>
+						<Button size="sm" className="h-11 md:h-8" onClick={() => void addTask(suggested)}>
+							Add
+						</Button>
+						<Button
+							size="sm"
+							variant="outline"
+							className="h-11 md:h-8"
+							onClick={() => setSuggested(null)}
+						>
+							Skip
+						</Button>
+					</div>
+				</m.div>
 			)}
 		</div>
 	);

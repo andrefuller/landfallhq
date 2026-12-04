@@ -19,6 +19,7 @@ import { Link, useLocation, useNavigate, useSearchParams } from 'react-router';
 import { CompanyLogo } from '@/components/CompanyLogo';
 import { Field, selectCls } from '@/components/form';
 import { LoadError, Loading } from '@/components/load-error';
+import { SaveNote, type SaveState } from '@/components/save-note';
 import { SectionCard } from '@/components/section-card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -582,7 +583,7 @@ function RequirementLists({ job, onSaved }: { job: JobDetail; onSaved: () => Pro
 
 /** Free-form job notes: saved with the button, or when the field loses focus. */
 function NotesForm({ job, onSaved }: { job: JobDetail; onSaved: () => Promise<void> }) {
-	const [state, setState] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
+	const [state, setState] = useState<SaveState>('idle');
 
 	const field = useRef<HTMLTextAreaElement>(null);
 	// What the server has. Blur and submit both save, and typing can continue during a save,
@@ -647,18 +648,9 @@ function NotesForm({ job, onSaved }: { job: JobDetail; onSaved: () => Promise<vo
 				onBlur={() => void save()}
 			/>
 			<div className="flex items-center justify-end gap-g13">
-				{state === 'saved' && (
-					<span role="status" className="text-body text-muted-foreground">
-						Notes saved
-					</span>
-				)}
-				{state === 'error' && (
-					<span role="alert" className="text-body text-destructive">
-						Couldn't save the notes.
-					</span>
-				)}
+				<SaveNote state={state} saved="Notes saved" failed="Couldn't save the notes." />
 				<Button type="submit" variant="outline" className={btn}>
-					Save notes
+					{state === 'saving' ? 'Saving…' : 'Save notes'}
 				</Button>
 			</div>
 		</form>
@@ -666,7 +658,7 @@ function NotesForm({ job, onSaved }: { job: JobDetail; onSaved: () => Promise<vo
 }
 
 function OverviewForm({ job, onSaved }: { job: JobDetail; onSaved: () => Promise<void> }) {
-	const [state, setState] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
+	const [state, setState] = useState<SaveState>('idle');
 
 	async function submit(e: React.FormEvent<HTMLFormElement>) {
 		e.preventDefault();
@@ -793,18 +785,9 @@ function OverviewForm({ job, onSaved }: { job: JobDetail; onSaved: () => Promise
 				/>
 			</div>
 			<div className="flex items-center justify-end gap-g13">
-				{state === 'saved' && (
-					<span role="status" className="text-body text-muted-foreground">
-						Saved
-					</span>
-				)}
-				{state === 'error' && (
-					<span role="alert" className="text-body text-destructive">
-						Couldn't save. Check links are full URLs.
-					</span>
-				)}
+				<SaveNote state={state} failed="Couldn't save. Check links are full URLs." />
 				<Button type="submit" className={btn} disabled={state === 'saving'}>
-					Save
+					{state === 'saving' ? 'Saving…' : 'Save'}
 				</Button>
 			</div>
 		</form>
