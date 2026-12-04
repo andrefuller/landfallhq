@@ -13,6 +13,7 @@ import {
 	DialogTitle,
 } from '@/components/ui/dialog';
 import { ApiError, api } from '@/lib/api';
+import { useFold, usePulses } from '@/lib/fold';
 import { getSettings, lastSettings } from '@/lib/settings';
 import type { DolLoggedRow, DolRow, DolWeekResponse } from '../../shared/api';
 import { todayIn } from '../../shared/dates';
@@ -123,6 +124,9 @@ export function Dol() {
 	const [actionError, setActionError] = useState('');
 	const [entry, setEntry] = useState<EntryMode | null>(null);
 	const [deleting, setDeleting] = useState<DolLoggedRow | null>(null);
+	// A deleted entry folds away before the server answers; a logged or saved one flashes once in.
+	const { leaving, fold, unfold, still } = useFold<number>();
+	const { pulsing, pulse } = usePulses<number>();
 	// The date last asked for; reloads ask for the same one. A ref, so a reload started before
 	// navigating still reloads the week shown now.
 	const anchor = useRef<string | null>(null);
@@ -184,18 +188,21 @@ export function Dol() {
 		if (week) void load(week);
 	}, [load, week]);
 
-	const reload = useCallback(() => {
-		if (anchor.current) void load(anchor.current);
-	}, [load]);
+	const reload = useCallback(
+		() => (anchor.current ? load(anchor.current) : Promise.resolve()),
+		[load],
+	);
+	// Reloads the week, then flashes the entry that just went in.
+	const landed = (id: number) => void reload().then(() => pulse(id));
 	// Try again: settings if they never loaded, and the week if one was asked for.
 	const retry = () => {
 		if (!timeZone) void loadSettings();
-		reload();
+		void reload();
 	};
 
 	// Another week goes in ?date, so reopening the page stays on it. `certify` opens its Certify.
 	const goWeek = (date: string, certify = false) => {
-		if (date === asked && !certify) return reload();
+		if (date === asked && !certify) return void reload();
 		setParams(
 			(p) => {
 				const next = new URLSearchParams(p);
@@ -221,7 +228,7 @@ export function Dol() {
 	// Back after a while (e.g. the app left open overnight): reload, so `today` is current.
 	useEffect(() => {
 		const onVisible = () => {
-			if (!document.hidden) reload();
+			if (!document.hidden) void reload();
 		};
 		document.addEventListener('visibilitychange', onVisible);
 		return () => document.removeEventListener('visibilitychange', onVisible);
@@ -235,7 +242,7 @@ export function Dol() {
 		} catch {
 			setActionError("Couldn't change that setting.");
 		}
-		reload();
+		void reload();
 	}
 
 	async function setWorked(worked: boolean) {
@@ -246,29 +253,32 @@ export function Dol() {
 		} catch {
 			setActionError("Couldn't change that setting.");
 		}
-		reload();
+		void reload();
 	}
 
 	async function remove(row: DolLoggedRow) {
 		setDeleting(null);
 		setActionError('');
+		fold(row.id);
 		try {
 			await api.send('DELETE', `/api/dol/${row.id}`);
 		} catch (err) {
+			unfold(row.id);
 			setActionError(
 				err instanceof ApiError && err.status === 409
 					? 'This entry has proof attached. Remove its proof files first.'
 					: "Couldn't delete that entry.",
 			);
 		}
-		reload();
+		void reload();
 	}
 
 	const handlers = {
 		onEdit: (row: DolLoggedRow) => setEntry({ kind: 'edit', row }),
 		onDelete: setDeleting,
-		onChanged: reload,
+		onChanged: () => void reload(),
 		onError: setActionError,
+		motion: { leaving, pulsing, still },
 	};
 	const employerRows = data?.rows.filter((r) => r.type === 'employer_contact') ?? [];
 	const otherRows = data?.rows.filter((r) => r.type === 'other') ?? [];
@@ -326,7 +336,7 @@ export function Dol() {
 							key={s.id}
 							row={s}
 							onEdit={(row) => setEntry({ kind: 'confirm', row })}
-							onChanged={reload}
+							onChanged={(id) => (id === undefined ? void reload() : landed(id))}
 							onError={setActionError}
 						/>
 					))}
@@ -410,9 +420,9 @@ export function Dol() {
 					mode={entry}
 					today={data.today}
 					onClose={() => setEntry(null)}
-					onSaved={() => {
+					onSaved={(id) => {
 						setEntry(null);
-						reload();
+						landed(id);
 					}}
 				/>
 			)}

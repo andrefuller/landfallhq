@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { WorkingLabel } from '@/components/working-label';
 import { api } from '@/lib/api';
+import { pulseClass } from '@/lib/fold';
 import type { AnalyticsRange, SummaryView } from '../../../shared/analytics';
 
 /**
@@ -21,22 +22,27 @@ export function SummaryCard({
 	// a newer summary: a refetch of the same range replaces it. There are no edits to keep.
 	const [view, setView] = useState<SummaryView | null>(summary);
 	const [given, setGiven] = useState(summary);
+	// A rewrite you asked for flashes as it lands; the first write on its own arrives quietly.
+	const [rewrote, setRewrote] = useState(false);
 	if (summary !== given) {
 		setGiven(summary);
 		setView(summary);
+		setRewrote(false);
 	}
 	const [busy, setBusy] = useState(false);
 	const [failed, setFailed] = useState(false);
 	const alive = useRef(true);
 	const started = useRef(false);
 
-	async function write() {
+	async function write(asked = false) {
 		setBusy(true);
 		setFailed(false);
+		setRewrote(false);
 		try {
 			const next = await api.send<SummaryView>('POST', '/api/analytics/summary', { range });
 			if (!alive.current) return;
 			setView(next);
+			setRewrote(asked);
 		} catch {
 			if (alive.current) setFailed(true);
 		} finally {
@@ -69,7 +75,10 @@ export function SummaryCard({
 				</p>
 			) : ok ? (
 				<>
-					<div className="grid gap-g8 text-body">
+					<div
+						data-pulse={rewrote ? 'ok' : undefined}
+						className={`-mx-g5 grid gap-g8 rounded-md px-g5 text-body ${rewrote ? pulseClass : ''}`}
+					>
 						{paragraphs.map((p, i) => (
 							<p
 								// biome-ignore lint/suspicious/noArrayIndexKey: the AI may repeat a paragraph; the order is its own
@@ -103,7 +112,7 @@ export function SummaryCard({
 					type="button"
 					variant="outline"
 					className="h-11 md:h-9"
-					onClick={() => void write()}
+					onClick={() => void write(true)}
 				>
 					Write again
 				</Button>

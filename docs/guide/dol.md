@@ -50,6 +50,8 @@ Turn it back on and everything shows as it was. Activity from the off period isn
 - Emails to the same employer on different days of one week make one suggestion on the latest day, with a line such as "3 emails this week".
 - While the week is short of its count, employers with nothing logged that week come first, under "2 more needed this week".
 - A save fails for a date in the future or a suggestion already logged (or its interview cancelled).
+- **Log it** and **Not applicable** fold the suggestion away at once; it comes back with a note if that can't be saved. An entry you log, add or edit flashes green in the log once it's saved, and the form's button says **Saving…** (or **Logging…**) while it saves.
+- **Delete** on an entry folds it away at once, and brings it back with the reason (such as proof still attached) if it can't be deleted.
 
 <details>
 <summary><b>Employer contact entries</b></summary>

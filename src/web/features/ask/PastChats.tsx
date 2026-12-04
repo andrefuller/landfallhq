@@ -1,9 +1,11 @@
 import { cn } from 'cn';
 import { PlusIcon, Trash2Icon } from 'lucide-react';
+import { m } from 'motion/react';
 import { type ReactNode, useEffect, useId, useState } from 'react';
 import { LoadError, Loading } from '@/components/load-error';
 import { Button } from '@/components/ui/button';
 import { api } from '@/lib/api';
+import { foldMotion, useFold } from '@/lib/fold';
 import { useCanHover } from '@/lib/use-can-hover';
 import type { ChatSummary } from '../../../shared/ask';
 import { dateIn, todayIn } from '../../../shared/dates';
@@ -27,6 +29,8 @@ export function PastChats({
 	const [chats, setChats] = useState<ChatSummary[] | null>(null);
 	const [failed, setFailed] = useState(false);
 	const [problem, setProblem] = useState<string | null>(null);
+	// A deleted chat folds away before the server answers, and comes back if it can't go.
+	const { leaving, fold, unfold, gone, still } = useFold<number>();
 
 	const load = () => {
 		setFailed(false);
@@ -40,11 +44,13 @@ export function PastChats({
 
 	const remove = async (c: ChatSummary) => {
 		setProblem(null);
+		fold(c.id);
 		try {
 			await api.send('DELETE', `/api/ask/chats/${c.id}`);
-			setChats((cs) => cs?.filter((x) => x.id !== c.id) ?? null);
+			gone(c.id, () => setChats((cs) => cs?.filter((x) => x.id !== c.id) ?? null));
 			onDeleted?.(c.id);
 		} catch {
+			unfold(c.id);
 			setProblem(`Couldn't delete "${c.title}". Try again.`);
 		}
 	};
@@ -100,6 +106,8 @@ export function PastChats({
 									<Row
 										key={c.id}
 										c={c}
+										out={leaving.has(c.id)}
+										still={still}
 										meta={
 											g.dated ? `${shortDay(c.updatedAt)} · ${c.firstQuestion}` : c.firstQuestion
 										}
@@ -132,11 +140,16 @@ function Group({ name, children }: { name: string; children: ReactNode }) {
 
 function Row({
 	c,
+	out,
+	still,
 	meta,
 	onPick,
 	onDelete,
 }: {
 	c: ChatSummary;
+	/** Folding away: out of reach. */
+	out: boolean;
+	still: boolean;
 	meta: string;
 	onPick(): void;
 	onDelete(): void;
@@ -148,14 +161,16 @@ function Row({
 		onRight: revealed ? () => setRevealed(false) : undefined,
 	});
 	return (
-		<li
+		<m.li
 			ref={ref}
+			{...foldMotion(out, still)}
 			data-revealed={revealed || undefined}
 			className="group relative flex touch-pan-y touch-pinch-zoom items-center overflow-hidden border-b"
 		>
 			<button
 				type="button"
 				onClick={onPick}
+				disabled={out}
 				style={{ transform: dx ? `translateX(${dx}px)` : undefined }}
 				className="min-h-11 min-w-0 flex-1 px-g21 py-g8 text-left hover:bg-accent"
 			>
@@ -166,6 +181,7 @@ function Row({
 				type="button"
 				variant={revealed ? 'destructive' : 'ghost'}
 				aria-label={`Delete ${c.title}`}
+				disabled={out}
 				onClick={onDelete}
 				className={cn(
 					'mr-g8 h-11 shrink-0',
@@ -178,6 +194,6 @@ function Row({
 			>
 				{revealed ? 'Delete' : <Trash2Icon aria-hidden />}
 			</Button>
-		</li>
+		</m.li>
 	);
 }

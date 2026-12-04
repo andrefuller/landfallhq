@@ -42,8 +42,11 @@ export function RowActions({
 	onDelete,
 	onChanged,
 	onError,
+	disabled = false,
 }: {
 	row: DolLoggedRow;
+	/** Folding away: out of reach. */
+	disabled?: boolean;
 	onEdit: (row: DolLoggedRow) => void;
 	onDelete: (row: DolLoggedRow) => void;
 	onChanged: () => void;
@@ -76,7 +79,7 @@ export function RowActions({
 				className={uploading ? btn : `${btn} w-11 px-0 md:w-9`}
 				aria-label={`Attach proof to ${name}`}
 				title="Attach proof"
-				disabled={uploading}
+				disabled={uploading || disabled}
 				onClick={() => file.current?.click()}
 			>
 				<PaperclipIcon aria-hidden />
@@ -88,6 +91,7 @@ export function RowActions({
 				size="sm"
 				className={btn}
 				aria-label={`Edit entry for ${name}`}
+				disabled={disabled}
 				onClick={() => onEdit(row)}
 			>
 				<PencilIcon aria-hidden />
@@ -98,6 +102,7 @@ export function RowActions({
 				size="sm"
 				className={`${btn} border-destructive/40 text-destructive hover:text-destructive`}
 				aria-label={`Delete entry for ${name}`}
+				disabled={disabled}
 				onClick={() => onDelete(row)}
 			>
 				<Trash2Icon aria-hidden />

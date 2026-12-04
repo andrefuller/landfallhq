@@ -7,7 +7,7 @@ Ask about your search in plain words. Answers come from your data, with links to
 - On a desktop, type a short question in the header box and press **Enter**. A menu under the box offers ✦ **Ask**, or **Read it as a job or thread instead**.
 - A link, a long text or a multi-line paste still opens the paste dialog.
 - The ✦ **Open chat** button at the right end of the header box reopens the last chat, or a new one. **Past chats** is in the panel header, and **Escape** closes the panel.
-- On a phone, tap ✦ **Ask** in the header, left of ☰. Chats are saved, and you can swipe left to delete one.
+- On a phone, tap ✦ **Ask** in the header, left of ☰. Chats are saved, and you can swipe left to delete one. A deleted chat folds away at once, and comes back with a note if it can't be deleted.
 - A chat open in two places stays in step: reopening the desktop panel loads the chat again, and a question still being answered elsewhere shows "Still answering this question…" until its answer arrives.
 - It can answer from:
   - your jobs, each job's activity (emails, calls, meetings, status changes) and its fit

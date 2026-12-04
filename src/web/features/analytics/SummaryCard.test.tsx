@@ -97,4 +97,16 @@ describe('SummaryCard', () => {
 		rerender(<SummaryCard summary={first} range="8w" />);
 		expect(screen.getByText('Rewritten.')).toBeInTheDocument();
 	});
+
+	it('Write again flashes the new summary when it lands; the first write on its own does not', async () => {
+		vi.spyOn(globalThis, 'fetch')
+			.mockResolvedValueOnce(json(200, view({ paragraphs: ['First.'] })))
+			.mockResolvedValueOnce(json(200, view({ paragraphs: ['Again.'] })));
+		render(<SummaryCard summary={null} range="8w" />);
+		const first = await screen.findByText('First.');
+		expect(first.closest('[data-pulse]')).toBeNull();
+		await userEvent.click(screen.getByRole('button', { name: 'Write again' }));
+		const again = await screen.findByText('Again.');
+		expect(again.closest('[data-pulse]')).toHaveAttribute('data-pulse', 'ok');
+	});
 });
