@@ -1,13 +1,15 @@
 import { ArrowRightLeftIcon, NotebookPenIcon } from 'lucide-react';
-import { m } from 'motion/react';
-import { lazy, type ReactNode, Suspense, useCallback, useEffect, useState } from 'react';
+import { m, useReducedMotion } from 'motion/react';
+import { lazy, type ReactNode, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { ActionMenu } from '@/components/action-menu';
+import { BlurSwap } from '@/components/blur-swap';
 import { CompanyLogo } from '@/components/CompanyLogo';
 import { weekday } from '@/components/form';
 import { LoadError, Loading } from '@/components/load-error';
 import { Button } from '@/components/ui/button';
 import { api } from '@/lib/api';
+import { GROW_MS, PULSE_MS } from '@/lib/motion-timing';
 import { useSplit } from '@/lib/use-split';
 import type { TodayResponse } from '../../shared/api';
 import { dateIn } from '../../shared/dates';
@@ -19,6 +21,7 @@ import { EarlierRound } from '../features/interviews/EarlierRound';
 import { kindLabel } from '../features/interviews/InterviewForm';
 import { FromEmailCard } from '../features/mail/FromEmailCard';
 import { MatchesCard } from '../features/matches/MatchesCard';
+import { useAnnounce } from '../features/moments/announce';
 import { useRingMoment } from '../features/moments/useRingMoment';
 import { WrapUpCards } from '../features/wrapup/WrapUpCard';
 
@@ -65,11 +68,27 @@ function greeting(timeZone: string) {
 	return hour < 12 ? 'Morning' : hour < 17 ? 'Afternoon' : 'Evening';
 }
 
-function Tile({ title, id, children }: { title: string; id: string; children: ReactNode }) {
+// A row leaving (ticked, withdrawn) shrinks shut with a wipe; one coming back grows open.
+const SHUT = { height: 0, clipPath: 'inset(0 0 100% 0)' };
+const OPEN = { height: 'auto', clipPath: 'inset(0 0 0% 0)' };
+
+function Tile({
+	title,
+	id,
+	pulse = false,
+	children,
+}: {
+	title: string;
+	id: string;
+	/** Its count just changed because of something you did: it flashes once. */
+	pulse?: boolean;
+	children: ReactNode;
+}) {
 	return (
 		<section
 			aria-labelledby={id}
-			className="flex min-w-0 flex-col rounded-xl border border-border bg-card p-g13"
+			data-pulse={pulse ? 'ok' : undefined}
+			className={`flex min-w-0 flex-col rounded-xl border border-border bg-card p-g13 ${pulse ? 'motion-safe:animate-pulse-ok' : ''}`}
 		>
 			<h2 id={id} className="truncate text-small font-medium text-muted-foreground">
 				{title}
@@ -157,36 +176,24 @@ function Card({ title, id, children }: { title: string; id: string; children: Re
 /** One tap: the long-quiet job moves to Withdrawn, as moving it by hand would. */
 function WithdrawButton({
 	job,
-	statusId,
-	onDone,
+	busy,
+	failed,
+	onWithdraw,
 }: {
 	job: TodayResponse['quiet'][number];
-	statusId: number;
-	onDone: () => Promise<unknown>;
+	busy: boolean;
+	failed: boolean;
+	onWithdraw: () => void;
 }) {
-	const [busy, setBusy] = useState(false);
-	const [failed, setFailed] = useState(false);
-	async function withdraw() {
-		setBusy(true);
-		setFailed(false);
-		try {
-			await api.send('POST', `/api/jobs/${job.id}/status`, { statusId });
-			await onDone();
-		} catch {
-			setFailed(true);
-		} finally {
-			setBusy(false);
-		}
-	}
 	return (
 		<span className="flex shrink-0 flex-col items-end gap-g5 pr-g21">
 			<Button
 				type="button"
 				variant="outline"
-				className="h-11 md:h-8"
+				className="h-11"
 				aria-label={`Withdraw from ${job.company.name} · ${job.title}`}
 				disabled={busy}
-				onClick={() => void withdraw()}
+				onClick={onWithdraw}
 			>
 				Withdraw
 			</Button>
@@ -199,8 +206,13 @@ function WithdrawButton({
 	);
 }
 
-const Big = ({ children }: { children: ReactNode }) => (
-	<b className="font-heading text-heading font-semibold tabular-nums">{children}</b>
+/** A tile's count: it blur-crossfades as it changes, and a zero steps back. */
+const Big = ({ n }: { n: number }) => (
+	<b
+		className={`font-heading text-heading font-semibold tabular-nums ${n === 0 ? 'text-muted-foreground' : ''}`}
+	>
+		<BlurSwap swapKey={String(n)}>{n}</BlurSwap>
+	</b>
 );
 
 export function Today() {
@@ -211,6 +223,44 @@ export function Today() {
 	const [ticked, setTicked] = useState<Ticked | null>(null);
 	const [tickError, setTickError] = useState('');
 	const [moving, setMoving] = useState<DueTask | null>(null);
+	const announce = useAnnounce();
+	const still = useReducedMotion() ?? false;
+	// Ticked tasks shrinking away, and the timers that then drop them from the list.
+	const [leaving, setLeaving] = useState<ReadonlySet<number>>(new Set());
+	const dropTimers = useRef(new Map<number, ReturnType<typeof setTimeout>>());
+	// Quiet jobs being withdrawn (shrunk away while the save runs), and ones whose save failed.
+	const [withdrawing, setWithdrawing] = useState<ReadonlySet<number>>(new Set());
+	const [withdrawFailed, setWithdrawFailed] = useState<ReadonlySet<number>>(new Set());
+	// What just changed because of you: a tile ('t-tasks', 't-quiet') or a task row ('task:3')
+	// flashes once, each for PULSE_MS of its own.
+	const [pulses, setPulses] = useState<ReadonlySet<string>>(new Set());
+	const pulseTimers = useRef(new Set<ReturnType<typeof setTimeout>>());
+	useEffect(() => {
+		const drops = dropTimers.current;
+		const pulseT = pulseTimers.current;
+		return () => {
+			for (const t of drops.values()) clearTimeout(t);
+			for (const t of pulseT) clearTimeout(t);
+		};
+	}, []);
+	const pulse = (key: string) => {
+		setPulses((p) => new Set(p).add(key));
+		const t = setTimeout(() => {
+			pulseTimers.current.delete(t);
+			setPulses((p) => {
+				const next = new Set(p);
+				next.delete(key);
+				return next;
+			});
+		}, PULSE_MS);
+		pulseTimers.current.add(t);
+	};
+	const toggleIn = (set: ReadonlySet<number>, id: number, on: boolean) => {
+		const next = new Set(set);
+		if (on) next.add(id);
+		else next.delete(id);
+		return next;
+	};
 	// The clock for "Earlier today": a round moves down once it's over, without a reload.
 	const [now, setNow] = useState(() => Date.now());
 	useEffect(() => {
@@ -279,12 +329,31 @@ export function Today() {
 	async function tick(t: DueTask, index: number) {
 		setTickError('');
 		setTicked(null);
-		setTasks((list) => list.filter((x) => x.id !== t.id));
+		// The row shrinks away at once and leaves the list when it has; the count drops now.
+		setLeaving((l) => toggleIn(l, t.id, true));
+		dropTimers.current.set(
+			t.id,
+			setTimeout(
+				() => {
+					dropTimers.current.delete(t.id);
+					setTasks((list) => list.filter((x) => x.id !== t.id));
+					setLeaving((l) => toggleIn(l, t.id, false));
+				},
+				still ? 0 : GROW_MS,
+			),
+		);
 		try {
 			await api.send('PATCH', `/api/tasks/${t.id}`, { done: true });
 			setTicked({ task: t, index });
+			pulse('t-tasks');
 		} catch {
-			setTasks((list) => [...list.slice(0, index), t, ...list.slice(index)]);
+			const drop = dropTimers.current.get(t.id);
+			if (drop) {
+				// Still shrinking: it grows back where it was.
+				clearTimeout(drop);
+				dropTimers.current.delete(t.id);
+			} else setTasks((list) => [...list.slice(0, index), t, ...list.slice(index)]);
+			setLeaving((l) => toggleIn(l, t.id, false));
 			setTickError("Couldn't mark that task done. Try again.");
 		}
 	}
@@ -295,10 +364,34 @@ export function Today() {
 		setTicked(null);
 		try {
 			await api.send('PATCH', `/api/tasks/${t.id}`, { done: false });
-			setTasks((list) => [...list.slice(0, index), t, ...list.slice(index)]);
+			const drop = dropTimers.current.get(t.id);
+			if (drop) {
+				// Undone before it finished folding away: it is still in the list, and stays.
+				clearTimeout(drop);
+				dropTimers.current.delete(t.id);
+				setLeaving((l) => toggleIn(l, t.id, false));
+			} else setTasks((list) => [...list.slice(0, index), t, ...list.slice(index)]);
+			pulse(`task:${t.id}`);
 		} catch {
 			setTickError("Couldn't undo. Open the task's job or person to untick it.");
 		}
+	}
+
+	/** The quiet job leaves at once; it comes back with a note if the save fails. */
+	async function withdraw(job: TodayResponse['quiet'][number], statusId: number) {
+		setWithdrawFailed((f) => toggleIn(f, job.id, false));
+		setWithdrawing((w) => toggleIn(w, job.id, true));
+		try {
+			await api.send('POST', `/api/jobs/${job.id}/status`, { statusId });
+		} catch {
+			setWithdrawing((w) => toggleIn(w, job.id, false));
+			setWithdrawFailed((f) => toggleIn(f, job.id, true));
+			return;
+		}
+		await load();
+		setWithdrawing((w) => toggleIn(w, job.id, false));
+		pulse('t-quiet');
+		announce(`Withdrew from ${job.company.name} · ${job.title}`);
 	}
 
 	// Only a first load that fails replaces the page; a failed reload keeps what is shown.
@@ -310,7 +403,15 @@ export function Today() {
 		);
 
 	const { dol, interviews, tomorrow, tasks, quiet, timeZone, pastRounds } = data;
-	const overdue = tasks.filter((t) => t.overdue).length;
+	// The counts leave out what is already on its way out.
+	const dueTasks = tasks.filter((t) => !leaving.has(t.id));
+	const quietCount = quiet.filter((j) => !withdrawing.has(j.id)).length;
+	const overdue = dueTasks.filter((t) => t.overdue).length;
+	const rowMotion = (out: boolean, back: boolean) => ({
+		initial: back && !still ? SHUT : false,
+		animate: out ? SHUT : OPEN,
+		transition: { duration: still ? 0 : GROW_MS / 1000, ease: 'easeOut' as const },
+	});
 	// Over: ended, or its outcome already set. Those go under "Earlier today", below what's ahead.
 	const over = (i: (typeof interviews)[number]) =>
 		i.outcome === 'passed' ||
@@ -379,13 +480,13 @@ export function Today() {
 				{/* Three counts across. */}
 				<div className="grid grid-cols-3 gap-g8">
 					<Tile title="Today" id="t-today">
-						<Big>{interviews.length}</Big>
+						<Big n={interviews.length} />
 						<span className="text-small text-muted-foreground">
 							{plural(interviews.length, 'interview')}
 						</span>
 					</Tile>
-					<Tile title="Tasks due" id="t-tasks">
-						<Big>{tasks.length}</Big>
+					<Tile title="Tasks due" id="t-tasks" pulse={pulses.has('t-tasks')}>
+						<Big n={dueTasks.length} />
 						<span
 							data-tone={overdue > 0 ? 'warn' : undefined}
 							className={`text-small ${overdue > 0 ? 'text-warn' : 'text-muted-foreground'}`}
@@ -393,8 +494,8 @@ export function Today() {
 							{overdue > 0 ? `${overdue} overdue` : 'None overdue'}
 						</span>
 					</Tile>
-					<Tile title="Quiet > 7 days" id="t-quiet">
-						<Big>{quiet.length}</Big>
+					<Tile title="Quiet > 7 days" id="t-quiet" pulse={pulses.has('t-quiet')}>
+						<Big n={quietCount} />
 						<span className="text-small text-muted-foreground">waiting on a reply</span>
 					</Tile>
 				</div>
@@ -431,12 +532,18 @@ export function Today() {
 												{where && <span className="block text-muted-foreground">{where}</span>}
 											</>
 										);
+										const out = leaving.has(t.id);
+										const back = pulses.has(`task:${t.id}`);
 										return (
-											<li
+											<m.li
 												key={`t${t.id}`}
-												className="flex items-center gap-g13 border-b border-border px-g21 py-g5 last:border-b-0"
+												{...rowMotion(out, back)}
+												aria-hidden={out || undefined}
+												inert={out || undefined}
+												data-pulse={back ? 'ok' : undefined}
+												className={`flex items-center gap-g13 overflow-hidden border-b border-border px-g21 py-g5 last:border-b-0 ${back ? 'motion-safe:animate-pulse-ok' : ''}`}
 											>
-												<label className="-ml-2 flex size-11 shrink-0 cursor-pointer items-center justify-center md:size-9">
+												<label className="-ml-2 flex size-11 shrink-0 cursor-pointer items-center justify-center">
 													<input
 														type="checkbox"
 														className="size-4 accent-primary"
@@ -479,7 +586,7 @@ export function Today() {
 												) : (
 													<span className="text-small text-muted-foreground">Due today</span>
 												)}
-											</li>
+											</m.li>
 										);
 									})}
 								</ul>
@@ -550,9 +657,12 @@ export function Today() {
 						) : (
 							<ul>
 								{quiet.map((j) => (
-									<li
+									<m.li
 										key={j.id}
-										className="flex items-center border-b border-border last:border-b-0"
+										{...rowMotion(withdrawing.has(j.id), false)}
+										aria-hidden={withdrawing.has(j.id) || undefined}
+										inert={withdrawing.has(j.id) || undefined}
+										className="flex items-center overflow-hidden border-b border-border last:border-b-0"
 									>
 										<Link
 											to={jobLink(j.id)}
@@ -570,9 +680,17 @@ export function Today() {
 											<span className="text-small text-muted-foreground">{j.status.label}</span>
 										</Link>
 										{j.daysQuiet >= WITHDRAW_AFTER_DAYS && data.withdrawStatusId !== null && (
-											<WithdrawButton job={j} statusId={data.withdrawStatusId} onDone={load} />
+											<WithdrawButton
+												job={j}
+												busy={withdrawing.has(j.id)}
+												failed={withdrawFailed.has(j.id)}
+												onWithdraw={() => {
+													if (data.withdrawStatusId !== null)
+														void withdraw(j, data.withdrawStatusId);
+												}}
+											/>
 										)}
-									</li>
+									</m.li>
 								))}
 							</ul>
 						)}
