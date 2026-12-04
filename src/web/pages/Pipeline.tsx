@@ -15,6 +15,7 @@ import {
 } from 'react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router';
 import { CompanyLogo } from '@/components/CompanyLogo';
+import { BlurSwap } from '@/components/blur-swap';
 import { ChipSearch } from '@/components/chip-search';
 import { shortDate } from '@/components/form';
 import { LoadError, Loading } from '@/components/load-error';
@@ -301,6 +302,7 @@ function JobRow({
 					statuses={statuses}
 					className={tone}
 					icon={flag}
+					size="row"
 					pending={pending}
 					saving={saving}
 					onChoose={(s) => onChoose(job, s)}
@@ -745,15 +747,14 @@ export function Pipeline() {
 								disabled={onScreen.length === 0}
 								onClick={() => setAll(!anyOpen)}
 							>
-								{anyOpen ? (
-									<>
-										<ChevronsDownUpIcon aria-hidden /> Collapse all
-									</>
-								) : (
-									<>
-										<ChevronsUpDownIcon aria-hidden /> Expand all
-									</>
-								)}
+								<BlurSwap swapKey={anyOpen ? 'collapse' : 'expand'}>
+									{anyOpen ? (
+										<ChevronsDownUpIcon aria-hidden />
+									) : (
+										<ChevronsUpDownIcon aria-hidden />
+									)}
+								</BlurSwap>
+								{anyOpen ? 'Collapse all' : 'Expand all'}
 							</Button>
 						</div>
 						{!loaded ? (

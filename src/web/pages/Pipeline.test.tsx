@@ -1374,3 +1374,45 @@ describe('Pipeline: a saved move pulses', () => {
 		await waitFor(() => expect(header(/^Saved/)).toHaveAttribute('data-pulse', 'ok'));
 	});
 });
+
+describe('Pipeline: the status menu', () => {
+	/** The open menu's items and separators, in order ('—' for a separator). */
+	async function menuFor(title: string) {
+		await userEvent.click(
+			await screen.findByRole('button', { name: `Change status for ${title}` }),
+		);
+		const menu = await screen.findByRole('menu');
+		return [...menu.querySelectorAll('[role="menuitem"], [role="separator"]')].map((el) =>
+			el.getAttribute('role') === 'separator' ? '—' : el.textContent,
+		);
+	}
+
+	it('puts the next open status first, then the other open ones, a divider, then end ones', async () => {
+		mockApi([job(1, 'Applied Job', applied)]);
+		mount();
+		expect(await menuFor('Applied Job')).toEqual(['Recruiter Screen', 'Saved', '—', 'Rejected']);
+	});
+
+	it('promotes nothing when the next status is an end status', async () => {
+		mockApi([job(1, 'Screen Job', screen_)]);
+		mount();
+		expect(await menuFor('Screen Job')).toEqual(['Saved', 'Applied', '—', 'Rejected']);
+	});
+
+	it('a closed job lists the open statuses with no divider when no other end status shows', async () => {
+		mockApi([job(1, 'Applied Job', applied), job(2, 'Rejected Job', rejected)]);
+		mount();
+		await screen.findByText('Applied Job');
+		await userEvent.click(closedSwitch());
+		await userEvent.click(screen.getByRole('button', { name: /^Rejected/ }));
+		expect(await menuFor('Rejected Job')).toEqual(['Saved', 'Applied', 'Recruiter Screen']);
+	});
+
+	it("a row's status button is a big target on every screen", async () => {
+		mockApi([job(1, 'Applied Job', applied)]);
+		mount();
+		const button = await screen.findByRole('button', { name: 'Change status for Applied Job' });
+		expect(button).toHaveClass('h-11', 'min-w-36');
+		expect(button).not.toHaveClass('md:h-9');
+	});
+});
