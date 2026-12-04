@@ -1416,3 +1416,19 @@ describe('Pipeline: the status menu', () => {
 		expect(button).not.toHaveClass('md:h-9');
 	});
 });
+
+describe('Pipeline: what stands out', () => {
+	it('Add job is the one filled button; the toggle and Show closed are muted', async () => {
+		mockApi([job(1, 'Applied Job', applied)]);
+		mount();
+		await screen.findByText('Applied Job');
+		const filled = [...document.querySelectorAll('[data-slot="button"]')].filter(
+			(b) => (b.getAttribute('data-variant') ?? 'default') === 'default',
+		);
+		expect(filled.map((b) => b.textContent?.trim())).toEqual(['Add job']);
+		expect(screen.getByRole('button', { name: 'Collapse all' })).toHaveClass(
+			'text-muted-foreground',
+		);
+		expect(closedSwitch().closest('label')).toHaveClass('text-muted-foreground');
+	});
+});

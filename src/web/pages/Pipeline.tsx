@@ -730,7 +730,7 @@ export function Pipeline() {
 						/>
 						{/* One line right above the groups: what shows, and opening or closing them all. */}
 						<div className="mt-g5 flex flex-wrap items-center justify-between gap-g8">
-							<label className="inline-flex min-h-11 items-center gap-g8 text-body md:min-h-8">
+							<label className="inline-flex min-h-11 items-center gap-g8 text-body text-muted-foreground md:min-h-8">
 								<input
 									type="checkbox"
 									role="switch"
@@ -743,7 +743,7 @@ export function Pipeline() {
 							</label>
 							<Button
 								variant="ghost"
-								className="h-11 md:h-8"
+								className="h-11 text-muted-foreground md:h-8"
 								disabled={onScreen.length === 0}
 								onClick={() => setAll(!anyOpen)}
 							>
