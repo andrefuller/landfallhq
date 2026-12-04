@@ -1432,3 +1432,59 @@ describe('Pipeline: what stands out', () => {
 		expect(closedSwitch().closest('label')).toHaveClass('text-muted-foreground');
 	});
 });
+
+describe('Pipeline: overlapping saves', () => {
+	it('a refresh overtaken by a newer one keeps the moved row where it went', async () => {
+		mockApi([job(1, 'First Job', applied), job(2, 'Second Job', applied)]);
+		let list = [job(1, 'First Job', applied), job(2, 'Second Job', applied)];
+		const held: ((r: Response) => void)[] = [];
+		let mounted = false;
+		const fetchMock = vi.mocked(fetch);
+		const inner = fetchMock.getMockImplementation();
+		fetchMock.mockImplementation(async (input, init) => {
+			const url = String(input);
+			const move = /^\/api\/jobs\/(\d+)\/status$/.exec(url);
+			if (move) {
+				const id = Number(move[1]);
+				list = list.map((j) => (j.id === id ? { ...j, statusId: 3, status: screen_ } : j));
+				return json(200, { id, history: [] });
+			}
+			if (url === '/api/jobs' && (init?.method ?? 'GET') === 'GET') {
+				if (!mounted) {
+					mounted = true;
+					return json(200, { jobs: list });
+				}
+				// Each move's refresh waits until the test lets it answer.
+				return new Promise<Response>((r) => held.push(r));
+			}
+			return inner?.(input, init) as Promise<Response>;
+		});
+		mount();
+		await chooseStatus('First Job', 'Recruiter Screen');
+		await vi.waitFor(() => expect(held).toHaveLength(1));
+		await chooseStatus('Second Job', 'Recruiter Screen');
+		await vi.waitFor(() => expect(held).toHaveLength(2));
+		// The first refresh answers after the second started: it is dropped as stale.
+		await act(async () => held[0]?.(json(200, { jobs: list })));
+		expect(groupOf('First Job')).toBe('Recruiter Screen');
+		await act(async () => held[1]?.(json(200, { jobs: list })));
+		expect(groupOf('First Job')).toBe('Recruiter Screen');
+		expect(groupOf('Second Job')).toBe('Recruiter Screen');
+	});
+
+	it('moving a job again before its pulse ends does not flash the unsaved move', async () => {
+		const server = heldMoves([job(1, 'Applied Job', applied)]);
+		mount();
+		await chooseStatus('Applied Job', 'Recruiter Screen');
+		await server.answer(1, true);
+		await waitFor(() =>
+			expect(screen.getByText('Applied Job').closest('li')).toHaveAttribute('data-pulse', 'ok'),
+		);
+		await waitFor(() =>
+			expect(screen.getByRole('button', { name: 'Change status for Applied Job' })).toBeEnabled(),
+		);
+		await chooseStatus('Applied Job', 'Saved');
+		expect(document.querySelector('[data-pulse]')).toBeNull();
+		await server.answer(1, true);
+	});
+});

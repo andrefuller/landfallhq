@@ -343,6 +343,18 @@ export function Pipeline() {
 			else next.delete(id);
 			return next;
 		});
+	// A saved move's place goes once the list itself shows the job there.
+	useEffect(() => {
+		const caught = [...placed].filter(
+			([id, to]) => !moving.has(id) && jobs.find((j) => j.id === id)?.statusId === to.id,
+		);
+		if (caught.length === 0) return;
+		setPlaced((p) => {
+			const next = new Map(p);
+			for (const [id] of caught) next.delete(id);
+			return next;
+		});
+	}, [jobs, placed, moving]);
 	const [open, setOpen] = useState<Record<number, boolean>>({});
 	// The group last opened or closed on its own: only it grows or shrinks.
 	const [grown, setGrown] = useState<number | null>(null);
@@ -426,7 +438,11 @@ export function Pipeline() {
 		// Most moves show at once. Applied may need its dialog, and Offer and Accepted play their
 		// moments from the status the job left, so those wait for the server.
 		const early = !WAITS.has(status.role ?? '');
-		if (early) place(job.id, status);
+		if (early) {
+			place(job.id, status);
+			// A pulse still fading from this job's last move must not seem to confirm this one.
+			setPulse((p) => (p?.jobId === job.id ? null : p));
+		}
 		let moved: JobDetail | null = null;
 		try {
 			moved = await api.send<JobDetail>('POST', `/api/jobs/${job.id}/status`, {
@@ -436,8 +452,9 @@ export function Pipeline() {
 			if (early) place(job.id, null);
 			setActionError(`Couldn't move ${job.title}. Try again.`);
 		}
+		// A saved move keeps its place until a list showing it arrives (an effect below): this
+		// refresh may be dropped for a newer one that hasn't answered yet.
 		await refresh();
-		if (early) place(job.id, null);
 		busy(job.id, false);
 		// Offer and Accepted confirm themselves with their moments.
 		if (moved && status.role !== 'offer' && status.role !== 'accepted') saved(job, status);
@@ -651,7 +668,7 @@ export function Pipeline() {
 				className={tone}
 				icon={flag}
 				pending={moving.has(job.id) && !placed.has(job.id)}
-				saving={placed.has(job.id)}
+				saving={moving.has(job.id) && placed.has(job.id)}
 				onChoose={(s) => choose(job, s)}
 			/>
 		);
@@ -818,7 +835,7 @@ export function Pipeline() {
 																moment={moment?.jobId === j.id ? moment : undefined}
 																onMomentDone={onRowMomentDone}
 																pending={moving.has(j.id) && !placed.has(j.id)}
-																saving={placed.has(j.id)}
+																saving={moving.has(j.id) && placed.has(j.id)}
 																pulsing={pulseInRow && pulse?.jobId === j.id}
 																belowFold={(rowsAbove.get(s.id) ?? 0) + i >= FOLD_ROWS}
 															/>
