@@ -18,7 +18,7 @@ import {
 } from '../test-pages';
 
 /**
- * The seven main pages share one layout: centred at the widest page's width in every state, and
+ * The main pages (and Settings) share one layout: centred at the widest page's width in every state, and
  * opening with the same title row, which keeps to Hick's and Fitts's laws.
  */
 /** The widest page today (Today, DOL, Offers and Analytics) sets the width for all of them. */
@@ -41,7 +41,7 @@ describe('every page shares one layout width', () => {
 		expect(maxWidths(root)).toEqual([WIDEST]);
 	});
 
-	it('all seven pages end up with the same max width', async () => {
+	it('every page ends up with the same max width', async () => {
 		const widths = new Set<string>();
 		for (const page of PAGES) {
 			const { main, h1 } = await loadedPage(page);
@@ -72,6 +72,18 @@ describe('every page shares one layout width', () => {
 			expect(maxWidths(root)).toEqual([WIDEST]);
 		},
 	);
+
+	it('Settings keeps the same width and title row on a section page', async () => {
+		const main = renderPage('Settings', loadedRoutes('Settings'), '/settings/ai');
+		const h1 = await screen.findByRole('heading', { level: 1 });
+		const root = pageRoot(main);
+		expect(baseClasses(root)).toContain('mx-auto');
+		expect(maxWidths(root)).toEqual([WIDEST]);
+		const row = titleRow(h1, root);
+		expect(baseClasses(row)).toEqual(expect.arrayContaining(['flex', 'justify-between']));
+		const first = Array.from(root.children).find((c) => c.textContent?.trim());
+		expect(first?.contains(row)).toBe(true);
+	});
 
 	it('Pipeline keeps the same width with a job panel open', async () => {
 		const main = renderPage('Pipeline', loadedRoutes('Pipeline'), '/pipeline?job=1');
