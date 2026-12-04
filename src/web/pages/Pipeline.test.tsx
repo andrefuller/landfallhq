@@ -349,7 +349,7 @@ describe('Pipeline', () => {
 		expect(screen.getByText('Saved Job')).toBeInTheDocument();
 	});
 
-	it('Expand all and Collapse all open and close every group', async () => {
+	it('one toggle collapses every group, then expands every group', async () => {
 		mockApi([
 			job(1, 'Saved Job', saved),
 			job(2, 'Rejected Job', rejected),
@@ -358,21 +358,52 @@ describe('Pipeline', () => {
 		mount();
 		await screen.findByText('Applied Job');
 		await userEvent.click(closedSwitch());
-		const expand = screen.getByRole('button', { name: 'Expand all' });
-		const collapse = screen.getByRole('button', { name: 'Collapse all' });
-		await userEvent.click(expand);
-		for (const t of ['Saved Job', 'Rejected Job', 'Applied Job'])
-			expect(screen.getByText(t)).toBeInTheDocument();
-		expect(expand).toBeDisabled();
-		await userEvent.click(collapse);
+		// Applied is open, so the one toggle offers Collapse all, and there is no Expand all.
+		expect(screen.queryByRole('button', { name: 'Expand all' })).toBeNull();
+		await userEvent.click(screen.getByRole('button', { name: 'Collapse all' }));
 		for (const t of ['Saved Job', 'Rejected Job', 'Applied Job'])
 			expect(screen.queryByText(t)).toBeNull();
-		expect(collapse).toBeDisabled();
-		expect(expand).toBeEnabled();
+		expect(screen.queryByRole('button', { name: 'Collapse all' })).toBeNull();
+		await userEvent.click(screen.getByRole('button', { name: 'Expand all' }));
+		for (const t of ['Saved Job', 'Rejected Job', 'Applied Job'])
+			expect(screen.getByText(t)).toBeInTheDocument();
+		await userEvent.click(screen.getByRole('button', { name: 'Collapse all' }));
 		// One group can still be opened on its own afterwards.
 		await userEvent.click(screen.getByRole('button', { name: /^Applied/ }));
 		expect(screen.getByText('Applied Job')).toBeInTheDocument();
 		expect(screen.queryByText('Saved Job')).toBeNull();
+	});
+
+	it('the toggle sits on the Show closed line', async () => {
+		mockApi([job(1, 'Applied Job', applied)]);
+		mount();
+		await screen.findByText('Applied Job');
+		const toggle = screen.getByRole('button', { name: 'Collapse all' });
+		expect(toggle.parentElement).toContainElement(closedSwitch());
+	});
+
+	it('collapsing one group shrinks it, then removes its rows', async () => {
+		mockApi([job(1, 'Applied Job', applied)]);
+		mount();
+		await screen.findByText('Applied Job');
+		const head = screen.getByRole('button', { name: /^Applied\s*1$/ });
+		await userEvent.click(head);
+		expect(head).toHaveAttribute('aria-expanded', 'false');
+		await waitFor(() => expect(screen.queryByText('Applied Job')).toBeNull());
+	});
+
+	it('a tapped group animates; Expand all and Collapse all do not', async () => {
+		mockApi([job(1, 'Saved Job', saved), job(3, 'Applied Job', applied)]);
+		mount();
+		await screen.findByText('Applied Job');
+		await userEvent.click(screen.getByRole('button', { name: /^Saved/ }));
+		const body = (t: string) => screen.getByText(t).closest('[data-group-body]');
+		expect(body('Saved Job')).toHaveAttribute('data-animate', 'true');
+		expect(body('Applied Job')).toHaveAttribute('data-animate', 'false');
+		await userEvent.click(screen.getByRole('button', { name: 'Collapse all' }));
+		await userEvent.click(screen.getByRole('button', { name: 'Expand all' }));
+		expect(body('Saved Job')).toHaveAttribute('data-animate', 'false');
+		expect(body('Applied Job')).toHaveAttribute('data-animate', 'false');
 	});
 
 	it('choosing Applied opens the applied dialog and posts date/method', async () => {
@@ -618,7 +649,8 @@ describe('Pipeline filters', () => {
 		await userEvent.type(box, 'match');
 		expect(row('Match Saved')).toBeInTheDocument();
 		await userEvent.click(screen.getByRole('button', { name: /^Applied/ }));
-		expect(row('Match Applied')).toBeNull();
+		// A group closed on its own shrinks first, then its rows go.
+		await waitFor(() => expect(row('Match Applied')).toBeNull());
 		await userEvent.click(screen.getByRole('button', { name: 'Collapse all' }));
 		expect(row('Match Saved')).toBeNull();
 		await userEvent.click(screen.getByRole('button', { name: 'Expand all' }));
@@ -627,7 +659,8 @@ describe('Pipeline filters', () => {
 		await userEvent.clear(box);
 		// As before the filter: Applied open, Saved collapsed.
 		expect(row('Match Applied')).toBeInTheDocument();
-		expect(row('Match Saved')).toBeNull();
+		// A group closed on its own shrinks first, then its rows go.
+		await waitFor(() => expect(row('Match Saved')).toBeNull());
 	});
 
 	it('a new filter starts with every matching group open', async () => {
@@ -638,7 +671,8 @@ describe('Pipeline filters', () => {
 		const box = screen.getByRole('combobox', { name: 'Search jobs' });
 		await userEvent.type(box, 'mat');
 		await userEvent.click(screen.getByRole('button', { name: /^Applied/ }));
-		expect(row('Match Applied')).toBeNull();
+		// A group closed on its own shrinks first, then its rows go.
+		await waitFor(() => expect(row('Match Applied')).toBeNull());
 		await userEvent.type(box, 'ch');
 		expect(row('Match Applied')).toBeInTheDocument();
 	});
@@ -647,9 +681,6 @@ describe('Pipeline filters', () => {
 		mockApi([job(1, 'Applied Job', applied), job(2, 'Rejected Job', rejected)]);
 		mount();
 		await screen.findByText('Applied Job');
-		await userEvent.click(screen.getByRole('button', { name: /^Saved/ }));
-		// Everything on screen is open; the hidden Rejected group doesn't count.
-		expect(screen.getByRole('button', { name: 'Expand all' })).toBeDisabled();
 		await userEvent.click(screen.getByRole('button', { name: 'Collapse all' }));
 		await userEvent.click(screen.getByRole('button', { name: 'Expand all' }));
 		await userEvent.click(closedSwitch());
@@ -1049,7 +1080,10 @@ describe('Pipeline: Landfall on accepting an offer', () => {
 		await screen.findByRole('button', { name: 'Change status for Staff Engineer' });
 		await wait(LANDFALL_MS.end);
 		expect(screen.queryByRole('dialog', { name: 'Landfall' })).toBeNull();
-		expect(screen.getByTestId('announcer')).toHaveTextContent('');
+		// Only the plain move is said, nothing of Landfall.
+		expect(screen.getByTestId('announcer').textContent).toBe(
+			'Staff Engineer moved to Recruiter Screen',
+		);
 	});
 });
 
@@ -1088,9 +1122,10 @@ describe('Pipeline: loading and errors', () => {
 		expect(await screen.findByText('No jobs yet. Add one or paste a posting.')).toBeInTheDocument();
 	});
 
-	it('the status button is busy while a move is in flight', async () => {
+	it('the status button says Moving… while a move that waits is in flight', async () => {
 		let release: () => void = () => {};
-		const base = mockApi([job(1, 'Applied Job', applied)]);
+		// Back to Applied waits for the server (it may need the applied dialog).
+		const base = mockApi([job(1, 'Applied Job', screen_)]);
 		const fetchMock = vi.mocked(fetch);
 		const inner = fetchMock.getMockImplementation();
 		fetchMock.mockImplementation(async (input, init) => {
@@ -1104,7 +1139,7 @@ describe('Pipeline: loading and errors', () => {
 			return inner?.(input, init) as Promise<Response>;
 		});
 		mount();
-		await chooseStatus('Applied Job', 'Recruiter Screen');
+		await chooseStatus('Applied Job', 'Applied');
 		const button = screen.getByRole('button', { name: 'Change status for Applied Job' });
 		await waitFor(() => expect(button).toBeDisabled());
 		expect(button).toHaveTextContent('Moving…');
@@ -1122,5 +1157,334 @@ describe('Pipeline: loading and errors', () => {
 		fireEvent.click(overlay);
 		await new Promise((r) => setTimeout(r, 10));
 		expect(screen.getByRole('heading', { name: 'Add job' })).toBeInTheDocument();
+	});
+});
+
+/**
+ * A server whose status moves wait for the test: `answer(id, ok)` lets job `id`'s pending move
+ * finish. A move that succeeds changes the list later GETs return.
+ */
+function heldMoves(start: JobListItem[]) {
+	const calls = mockApi(start);
+	let list = start;
+	const pending = new Map<number, (ok: boolean) => void>();
+	const all = [saved, applied, screen_, secret, rejected];
+	const fetchMock = vi.mocked(fetch);
+	const inner = fetchMock.getMockImplementation();
+	fetchMock.mockImplementation(async (input, init) => {
+		const url = String(input);
+		const move = /^\/api\/jobs\/(\d+)\/status$/.exec(url);
+		if (move) {
+			const id = Number(move[1]);
+			const { statusId } = JSON.parse(String(init?.body));
+			calls.push({ method: 'POST', url, body: { statusId } });
+			const ok = await new Promise<boolean>((r) => pending.set(id, r));
+			if (!ok) return json(500, { error: 'boom' });
+			const to = all.find((s) => s.id === statusId) as StatusRow;
+			list = list.map((j) => (j.id === id ? { ...j, statusId, status: to } : j));
+			return json(200, { id, history: [{ id: 99 }] });
+		}
+		if (url === '/api/jobs' && (init?.method ?? 'GET') === 'GET') return json(200, { jobs: list });
+		return inner?.(input, init) as Promise<Response>;
+	});
+	return {
+		calls,
+		answer: async (id: number, ok: boolean) => {
+			await vi.waitFor(() => expect(pending.has(id)).toBe(true));
+			const r = pending.get(id);
+			pending.delete(id);
+			await act(async () => r?.(ok));
+		},
+	};
+}
+
+/** The label of the group a job's row sits in. */
+function groupOf(title: string) {
+	const row = screen.getByText(title).closest('li') as HTMLElement;
+	let group = row.parentElement as HTMLElement;
+	while (!group.querySelector(':scope > h2')) group = group.parentElement as HTMLElement;
+	return group.querySelector('h2 button')?.childNodes[1]?.textContent;
+}
+
+describe('Pipeline: moves respond at once', () => {
+	it('a move shows in its new group before the save answers', async () => {
+		const server = heldMoves([job(1, 'Applied Job', applied)]);
+		mount();
+		await chooseStatus('Applied Job', 'Recruiter Screen');
+		expect(groupOf('Applied Job')).toBe('Recruiter Screen');
+		const button = screen.getByRole('button', { name: 'Change status for Applied Job' });
+		expect(button).toHaveTextContent('Recruiter Screen');
+		expect(button).toBeDisabled();
+		await server.answer(1, true);
+		await waitFor(() =>
+			expect(screen.getByRole('button', { name: 'Change status for Applied Job' })).toBeEnabled(),
+		);
+		expect(groupOf('Applied Job')).toBe('Recruiter Screen');
+	});
+
+	it('a failed move goes back to its group and says so', async () => {
+		const server = heldMoves([job(1, 'Applied Job', applied)]);
+		mount();
+		await chooseStatus('Applied Job', 'Recruiter Screen');
+		expect(groupOf('Applied Job')).toBe('Recruiter Screen');
+		await server.answer(1, false);
+		expect(await screen.findByRole('alert')).toHaveTextContent(
+			"Couldn't move Applied Job. Try again.",
+		);
+		await waitFor(() => expect(groupOf('Applied Job')).toBe('Applied'));
+	});
+
+	it('a list answer that left before the move does not undo it', async () => {
+		mockApi([job(1, 'Applied Job', applied)]);
+		let release: (r: Response) => void = () => {};
+		let moveOk: (r: Response) => void = () => {};
+		const fetchMock = vi.mocked(fetch);
+		const inner = fetchMock.getMockImplementation();
+		let gets = 0;
+		fetchMock.mockImplementation(async (input, init) => {
+			const url = String(input);
+			if (url === '/api/jobs' && (init?.method ?? 'GET') === 'GET') {
+				gets++;
+				if (gets === 2)
+					// A refresh in flight from before the move: it answers with the old status.
+					return new Promise<Response>((r) => {
+						release = r;
+					});
+			}
+			if (url.endsWith('/status'))
+				return new Promise<Response>((r) => {
+					moveOk = r;
+				});
+			return inner?.(input, init) as Promise<Response>;
+		});
+		mount('/pipeline?add=1');
+		await screen.findByText('Applied Job');
+		// Saving the Add job form starts a list refresh that hangs until released.
+		await userEvent.type(screen.getByLabelText('Title'), 'Other');
+		await userEvent.type(screen.getByLabelText('Company'), 'Acme');
+		await userEvent.click(screen.getByRole('button', { name: /^Save/ }));
+		await vi.waitFor(() => expect(gets).toBe(2));
+		await chooseStatus('Applied Job', 'Recruiter Screen');
+		await act(async () => release(json(200, { jobs: [job(1, 'Applied Job', applied)] })));
+		expect(groupOf('Applied Job')).toBe('Recruiter Screen');
+		await act(async () => moveOk(json(200, { id: 1, history: [] })));
+	});
+
+	it('two jobs moved at once each land, and one failing leaves the other moved', async () => {
+		const server = heldMoves([job(1, 'First Job', applied), job(2, 'Second Job', applied)]);
+		mount();
+		await chooseStatus('First Job', 'Recruiter Screen');
+		await chooseStatus('Second Job', 'Recruiter Screen');
+		expect(groupOf('First Job')).toBe('Recruiter Screen');
+		expect(groupOf('Second Job')).toBe('Recruiter Screen');
+		await server.answer(2, false);
+		await waitFor(() => expect(groupOf('Second Job')).toBe('Applied'));
+		expect(groupOf('First Job')).toBe('Recruiter Screen');
+		await server.answer(1, true);
+		await waitFor(() =>
+			expect(screen.getByRole('button', { name: 'Change status for First Job' })).toBeEnabled(),
+		);
+		expect(groupOf('First Job')).toBe('Recruiter Screen');
+		expect(groupOf('Second Job')).toBe('Applied');
+	});
+
+	it('Rejected moves only after Mark rejected', async () => {
+		const server = heldMoves([job(1, 'Applied Job', applied)]);
+		mount();
+		await userEvent.click(closedSwitch());
+		await chooseStatus('Applied Job', 'Rejected');
+		await screen.findByText('Mark as rejected?');
+		expect(groupOf('Applied Job')).toBe('Applied');
+		await userEvent.click(screen.getByRole('button', { name: 'Mark rejected' }));
+		// The Rejected group starts collapsed: the row has left Applied.
+		await waitFor(() => expect(screen.queryByText('Applied Job')).toBeNull());
+		expect(screen.getByRole('button', { name: /^Rejected/ })).toHaveTextContent('Rejected1');
+		await server.answer(1, true);
+	});
+});
+
+describe('Pipeline: a saved move pulses', () => {
+	function mountSpoken() {
+		render(
+			<MemoryRouter initialEntries={['/pipeline']}>
+				<Announcer>
+					<Pipeline />
+				</Announcer>
+			</MemoryRouter>,
+		);
+	}
+	const header = (label: RegExp) => screen.getByRole('button', { name: label });
+
+	it('a confirmed move pulses the row, then the pulse goes', async () => {
+		const server = heldMoves([job(1, 'Applied Job', applied)]);
+		mountSpoken();
+		await chooseStatus('Applied Job', 'Recruiter Screen');
+		const row = () => screen.getByText('Applied Job').closest('li') as HTMLElement;
+		expect(row()).not.toHaveAttribute('data-pulse');
+		await server.answer(1, true);
+		await waitFor(() => expect(row()).toHaveAttribute('data-pulse', 'ok'));
+		expect(screen.getByTestId('announcer')).toHaveTextContent(
+			'Applied Job moved to Recruiter Screen',
+		);
+		await waitFor(() => expect(row()).not.toHaveAttribute('data-pulse'), { timeout: 2000 });
+	});
+
+	it('a move into a collapsed group pulses its header', async () => {
+		const server = heldMoves([job(1, 'Applied Job', applied)]);
+		mountSpoken();
+		await chooseStatus('Applied Job', 'Saved');
+		await server.answer(1, true);
+		await waitFor(() => expect(header(/^Saved/)).toHaveAttribute('data-pulse', 'ok'));
+	});
+
+	it('a move into a hidden end group pulses nothing and is announced', async () => {
+		const server = heldMoves([job(1, 'Applied Job', applied), job(2, 'Other Job', applied)]);
+		mountSpoken();
+		await chooseStatus('Applied Job', 'Rejected');
+		await userEvent.click(await screen.findByRole('button', { name: 'Mark rejected' }));
+		await server.answer(1, true);
+		await waitFor(() =>
+			expect(screen.getByTestId('announcer')).toHaveTextContent('Applied Job moved to Rejected'),
+		);
+		expect(document.querySelector('[data-pulse]')).toBeNull();
+	});
+
+	it('a failed move does not pulse', async () => {
+		const server = heldMoves([job(1, 'Applied Job', applied)]);
+		mountSpoken();
+		await chooseStatus('Applied Job', 'Recruiter Screen');
+		await server.answer(1, false);
+		await screen.findByRole('alert');
+		expect(document.querySelector('[data-pulse]')).toBeNull();
+	});
+
+	it('an added job pulses where it lands', async () => {
+		mockApi([job(1, 'Applied Job', applied)], undefined, undefined, [job(9, 'New Job', saved)]);
+		const fetchMock = vi.mocked(fetch);
+		const inner = fetchMock.getMockImplementation();
+		fetchMock.mockImplementation(async (input, init) =>
+			String(input) === '/api/jobs' && init?.method === 'POST'
+				? json(201, { id: 9 })
+				: (inner?.(input, init) as Promise<Response>),
+		);
+		mount('/pipeline?add=1');
+		await userEvent.type(await screen.findByLabelText('Title'), 'New Job');
+		await userEvent.type(screen.getByLabelText('Company'), 'Acme');
+		await userEvent.click(screen.getByRole('button', { name: 'Save job' }));
+		await waitFor(() => expect(header(/^Saved/)).toHaveAttribute('data-pulse', 'ok'));
+	});
+});
+
+describe('Pipeline: the status menu', () => {
+	/** The open menu's items and separators, in order ('—' for a separator). */
+	async function menuFor(title: string) {
+		await userEvent.click(
+			await screen.findByRole('button', { name: `Change status for ${title}` }),
+		);
+		const menu = await screen.findByRole('menu');
+		return [...menu.querySelectorAll('[role="menuitem"], [role="separator"]')].map((el) =>
+			el.getAttribute('role') === 'separator' ? '—' : el.textContent,
+		);
+	}
+
+	it('puts the next open status first, then the other open ones, a divider, then end ones', async () => {
+		mockApi([job(1, 'Applied Job', applied)]);
+		mount();
+		expect(await menuFor('Applied Job')).toEqual(['Recruiter Screen', 'Saved', '—', 'Rejected']);
+	});
+
+	it('promotes nothing when the next status is an end status', async () => {
+		mockApi([job(1, 'Screen Job', screen_)]);
+		mount();
+		expect(await menuFor('Screen Job')).toEqual(['Saved', 'Applied', '—', 'Rejected']);
+	});
+
+	it('a closed job lists the open statuses with no divider when no other end status shows', async () => {
+		mockApi([job(1, 'Applied Job', applied), job(2, 'Rejected Job', rejected)]);
+		mount();
+		await screen.findByText('Applied Job');
+		await userEvent.click(closedSwitch());
+		await userEvent.click(screen.getByRole('button', { name: /^Rejected/ }));
+		expect(await menuFor('Rejected Job')).toEqual(['Saved', 'Applied', 'Recruiter Screen']);
+	});
+
+	it("a row's status button is a big target on every screen", async () => {
+		mockApi([job(1, 'Applied Job', applied)]);
+		mount();
+		const button = await screen.findByRole('button', { name: 'Change status for Applied Job' });
+		expect(button).toHaveClass('h-11', 'min-w-36');
+		expect(button).not.toHaveClass('md:h-9');
+	});
+});
+
+describe('Pipeline: what stands out', () => {
+	it('Add job is the one filled button; the toggle and Show closed are muted', async () => {
+		mockApi([job(1, 'Applied Job', applied)]);
+		mount();
+		await screen.findByText('Applied Job');
+		const filled = [...document.querySelectorAll('[data-slot="button"]')].filter(
+			(b) => (b.getAttribute('data-variant') ?? 'default') === 'default',
+		);
+		expect(filled.map((b) => b.textContent?.trim())).toEqual(['Add job']);
+		expect(screen.getByRole('button', { name: 'Collapse all' })).toHaveClass(
+			'text-muted-foreground',
+		);
+		expect(closedSwitch().closest('label')).toHaveClass('text-muted-foreground');
+	});
+});
+
+describe('Pipeline: overlapping saves', () => {
+	it('a refresh overtaken by a newer one keeps the moved row where it went', async () => {
+		mockApi([job(1, 'First Job', applied), job(2, 'Second Job', applied)]);
+		let list = [job(1, 'First Job', applied), job(2, 'Second Job', applied)];
+		const held: ((r: Response) => void)[] = [];
+		let mounted = false;
+		const fetchMock = vi.mocked(fetch);
+		const inner = fetchMock.getMockImplementation();
+		fetchMock.mockImplementation(async (input, init) => {
+			const url = String(input);
+			const move = /^\/api\/jobs\/(\d+)\/status$/.exec(url);
+			if (move) {
+				const id = Number(move[1]);
+				list = list.map((j) => (j.id === id ? { ...j, statusId: 3, status: screen_ } : j));
+				return json(200, { id, history: [] });
+			}
+			if (url === '/api/jobs' && (init?.method ?? 'GET') === 'GET') {
+				if (!mounted) {
+					mounted = true;
+					return json(200, { jobs: list });
+				}
+				// Each move's refresh waits until the test lets it answer.
+				return new Promise<Response>((r) => held.push(r));
+			}
+			return inner?.(input, init) as Promise<Response>;
+		});
+		mount();
+		await chooseStatus('First Job', 'Recruiter Screen');
+		await vi.waitFor(() => expect(held).toHaveLength(1));
+		await chooseStatus('Second Job', 'Recruiter Screen');
+		await vi.waitFor(() => expect(held).toHaveLength(2));
+		// The first refresh answers after the second started: it is dropped as stale.
+		await act(async () => held[0]?.(json(200, { jobs: list })));
+		expect(groupOf('First Job')).toBe('Recruiter Screen');
+		await act(async () => held[1]?.(json(200, { jobs: list })));
+		expect(groupOf('First Job')).toBe('Recruiter Screen');
+		expect(groupOf('Second Job')).toBe('Recruiter Screen');
+	});
+
+	it('moving a job again before its pulse ends does not flash the unsaved move', async () => {
+		const server = heldMoves([job(1, 'Applied Job', applied)]);
+		mount();
+		await chooseStatus('Applied Job', 'Recruiter Screen');
+		await server.answer(1, true);
+		await waitFor(() =>
+			expect(screen.getByText('Applied Job').closest('li')).toHaveAttribute('data-pulse', 'ok'),
+		);
+		await waitFor(() =>
+			expect(screen.getByRole('button', { name: 'Change status for Applied Job' })).toBeEnabled(),
+		);
+		await chooseStatus('Applied Job', 'Saved');
+		expect(document.querySelector('[data-pulse]')).toBeNull();
+		await server.answer(1, true);
 	});
 });

@@ -1,10 +1,4 @@
-import {
-	ChevronDownIcon,
-	ChevronRightIcon,
-	ChevronsDownUpIcon,
-	ChevronsUpDownIcon,
-	PlusIcon,
-} from 'lucide-react';
+import { ChevronRightIcon, ChevronsDownUpIcon, ChevronsUpDownIcon, PlusIcon } from 'lucide-react';
 import { m, useReducedMotion } from 'motion/react';
 import {
 	createContext,
@@ -20,6 +14,7 @@ import {
 	useState,
 } from 'react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router';
+import { BlurSwap } from '@/components/blur-swap';
 import { CompanyLogo } from '@/components/CompanyLogo';
 import { ChipSearch } from '@/components/chip-search';
 import { shortDate } from '@/components/form';
@@ -42,6 +37,7 @@ import {
 	SheetTitle,
 } from '@/components/ui/sheet';
 import { ApiError, api } from '@/lib/api';
+import { GROW_MS, PULSE_MS } from '@/lib/motion-timing';
 import type { ClosedQuiet, JobDetail, JobListItem, StatusRow } from '../../shared/api';
 import { daysBetween, todayIn } from '../../shared/dates';
 import { AppliedDialog } from '../features/jobs/AppliedDialog';
@@ -67,6 +63,8 @@ import {
 } from '../lib/chips';
 
 const QUIET_AFTER_DAYS = 7;
+/** Moves that wait for the server's answer before the row moves (see setStatus). */
+const WAITS = new Set(['applied', 'offer', 'accepted']);
 
 type Scope = 'active' | 'all';
 const FILTER_KEY = 'pipeline';
@@ -136,6 +134,53 @@ function QuietBadge({ job }: { job: JobListItem }) {
 	);
 }
 
+const SHUT = { height: 0, clipPath: 'inset(0 0 100% 0)' };
+const OPEN = { height: 'auto', clipPath: 'inset(0 0 0% 0)' };
+
+/**
+ * A group's rows. A group opened or closed on its own grows from its header while its rows wipe
+ * in from the top, and shrinks back when closed (its rows stay until then). Others (on load,
+ * Expand all, a filter) just appear and go, as does everything with Reduce Motion.
+ */
+function GroupBody({
+	open,
+	animate,
+	children,
+}: {
+	open: boolean;
+	animate: boolean;
+	/** The rows, built only while they show. */
+	children: () => ReactNode;
+}) {
+	const still = useReducedMotion() ?? false;
+	const moving = animate && !still;
+	const [shown, setShown] = useState(open);
+	const [was, setWas] = useState(open);
+	if (open !== was) {
+		setWas(open);
+		if (open) setShown(true);
+		else if (!moving) setShown(false);
+	}
+	useEffect(() => {
+		if (open || !shown) return;
+		const t = setTimeout(() => setShown(false), GROW_MS);
+		return () => clearTimeout(t);
+	}, [open, shown]);
+	if (!shown) return null;
+	return (
+		<m.div
+			data-group-body
+			data-animate={String(animate)}
+			initial={moving ? SHUT : false}
+			animate={open ? OPEN : SHUT}
+			transition={{ duration: moving ? GROW_MS / 1000 : 0, ease: 'easeOut' }}
+			className="overflow-hidden"
+		>
+			{children()}
+		</m.div>
+	);
+}
+
 /** A job just moved to Offer: its row plays Flag raised, from the status it left. */
 type OfferMoment = { jobId: number; from: StatusRow };
 
@@ -149,12 +194,18 @@ const JobRowItem = memo(function JobRowItem({
 	moment,
 	onMomentDone,
 	pending,
+	saving,
+	pulsing,
 	belowFold,
 }: {
 	job: JobListItem;
 	statuses: StatusRow[];
 	selected: boolean;
 	pending: boolean;
+	/** Shown in its new status while the move saves. */
+	saving: boolean;
+	/** Its move (or its adding) was just saved: it flashes once. */
+	pulsing: boolean;
 	/** Past the first screenful of rows: the browser may skip drawing it until it scrolls near. */
 	belowFold: boolean;
 	onSelect: (id: number) => void;
@@ -171,6 +222,7 @@ const JobRowItem = memo(function JobRowItem({
 			onSelect={onSelect}
 			onChoose={onChoose}
 			pending={pending}
+			saving={saving}
 			// Until the badge step the status still reads the one it left.
 			shown={moment && !offer ? { ...job, statusId: moment.from.id, status: moment.from } : job}
 			tone={moment ? (offer ? 'border-ok text-ok' : '') : undefined}
@@ -180,7 +232,8 @@ const JobRowItem = memo(function JobRowItem({
 	return (
 		<li
 			data-job-id={job.id}
-			className={`border-b border-border ${selected ? 'bg-accent' : ''} ${belowFold ? 'below-fold' : ''}`}
+			data-pulse={pulsing ? 'ok' : undefined}
+			className={`border-b border-border ${selected ? 'bg-accent' : ''} ${belowFold ? 'below-fold' : ''} ${pulsing ? 'motion-safe:animate-pulse-ok' : ''}`}
 		>
 			{moment ? (
 				// The flag runs up in the status button, so the row keeps its layout.
@@ -202,6 +255,7 @@ function JobRow({
 	tone,
 	flag,
 	pending,
+	saving,
 	onSelect,
 	onChoose,
 }: {
@@ -215,6 +269,8 @@ function JobRow({
 	flag?: ReactNode;
 	/** A status move is in flight. */
 	pending: boolean;
+	/** A move shown early is saving. */
+	saving: boolean;
 	onSelect: (id: number) => void;
 	onChoose: (job: JobListItem, status: StatusRow) => void;
 }) {
@@ -246,7 +302,9 @@ function JobRow({
 					statuses={statuses}
 					className={tone}
 					icon={flag}
+					size="row"
 					pending={pending}
+					saving={saving}
 					onChoose={(s) => onChoose(job, s)}
 				/>
 			</span>
@@ -257,6 +315,25 @@ function JobRow({
 export function Pipeline() {
 	const { jobs, statuses, timeZone, closedQuiet, error, loaded, refresh, retry } = useJobs();
 	const quietSettings = useMemo(() => ({ closedQuiet, timeZone }), [closedQuiet, timeZone]);
+	// Moves shown before the server has answered: the job sits in its new group meanwhile.
+	const [placed, setPlaced] = useState<ReadonlyMap<number, StatusRow>>(new Map());
+	const place = (id: number, status: StatusRow | null) =>
+		setPlaced((p) => {
+			const next = new Map(p);
+			if (status) next.set(id, status);
+			else next.delete(id);
+			return next;
+		});
+	const shownJobs = useMemo(
+		() =>
+			placed.size === 0
+				? jobs
+				: jobs.map((j) => {
+						const to = placed.get(j.id);
+						return to ? { ...j, statusId: to.id, status: to } : j;
+					}),
+		[jobs, placed],
+	);
 	// Jobs whose status move is in flight: their status button waits.
 	const [moving, setMoving] = useState<ReadonlySet<number>>(new Set());
 	const busy = (id: number, on: boolean) =>
@@ -266,7 +343,21 @@ export function Pipeline() {
 			else next.delete(id);
 			return next;
 		});
+	// A saved move's place goes once the list itself shows the job there.
+	useEffect(() => {
+		const caught = [...placed].filter(
+			([id, to]) => !moving.has(id) && jobs.find((j) => j.id === id)?.statusId === to.id,
+		);
+		if (caught.length === 0) return;
+		setPlaced((p) => {
+			const next = new Map(p);
+			for (const [id] of caught) next.delete(id);
+			return next;
+		});
+	}, [jobs, placed, moving]);
 	const [open, setOpen] = useState<Record<number, boolean>>({});
+	// The group last opened or closed on its own: only it grows or shrinks.
+	const [grown, setGrown] = useState<number | null>(null);
 	// While a filter is on, groups open and close here instead, so the open state for the
 	// unfiltered list is left as it was. Not saved: a new filter starts with every group open.
 	const [filterOpen, setFilterOpen] = useState<{ key: string; open: Record<number, boolean> }>({
@@ -330,25 +421,52 @@ export function Pipeline() {
 		document.querySelector<HTMLElement>(`li[data-job-id="${job.id}"] [aria-haspopup]`)?.focus();
 	}
 	const [landed, setLanded] = useState<JobListItem | null>(null);
+	// A job whose move or adding was just saved: its row (or its group's header) flashes once.
+	const [pulse, setPulse] = useState<{ jobId: number; n: number } | null>(null);
+	const pulseJob = (jobId: number) => setPulse((p) => ({ jobId, n: (p?.n ?? 0) + 1 }));
+	useEffect(() => {
+		if (!pulse) return;
+		const t = setTimeout(() => setPulse(null), PULSE_MS);
+		return () => clearTimeout(t);
+	}, [pulse]);
 	const announce = useAnnounce();
 	const still = useReducedMotion();
 
 	async function setStatus(job: JobListItem, status: StatusRow) {
 		setActionError('');
 		busy(job.id, true);
+		// Most moves show at once. Applied may need its dialog, and Offer and Accepted play their
+		// moments from the status the job left, so those wait for the server.
+		const early = !WAITS.has(status.role ?? '');
+		if (early) {
+			place(job.id, status);
+			// A pulse still fading from this job's last move must not seem to confirm this one.
+			setPulse((p) => (p?.jobId === job.id ? null : p));
+		}
 		let moved: JobDetail | null = null;
 		try {
 			moved = await api.send<JobDetail>('POST', `/api/jobs/${job.id}/status`, {
 				statusId: status.id,
 			});
 		} catch {
+			if (early) place(job.id, null);
 			setActionError(`Couldn't move ${job.title}. Try again.`);
 		}
+		// A saved move keeps its place until a list showing it arrives (an effect below): this
+		// refresh may be dropped for a newer one that hasn't answered yet.
 		await refresh();
 		busy(job.id, false);
+		// Offer and Accepted confirm themselves with their moments.
+		if (moved && status.role !== 'offer' && status.role !== 'accepted') saved(job, status);
 		if (moved && status.role === 'offer') offerMoment(job, moved);
 		// Landfall (spec §4.4): it speaks and plays once per job itself.
 		if (moved && status.role === 'accepted') setLanded(job);
+	}
+
+	/** A move the server confirmed: said aloud, and its row flashes. */
+	function saved(job: JobListItem, status: StatusRow) {
+		announce(`${job.title} moved to ${status.label}`);
+		pulseJob(job.id);
 	}
 
 	/** Flag raised (spec §4.1), once per move to Offer on this device. */
@@ -367,8 +485,10 @@ export function Pipeline() {
 	async function toApplied(job: JobListItem, status: StatusRow) {
 		setActionError('');
 		busy(job.id, true);
+		let moved = false;
 		try {
 			await api.send('POST', `/api/jobs/${job.id}/status`, { statusId: status.id });
+			moved = true;
 		} catch (err) {
 			if (err instanceof ApiError && err.code === 'use_applied_flow') {
 				busy(job.id, false);
@@ -378,6 +498,7 @@ export function Pipeline() {
 		}
 		await refresh();
 		busy(job.id, false);
+		if (moved) saved(job, status);
 	}
 
 	function choose(job: JobListItem, status: StatusRow) {
@@ -387,7 +508,7 @@ export function Pipeline() {
 	}
 
 	// A job saved while already on this page isn't in the list yet: fetch once for it.
-	const selectedJob = jobs.find((j) => j.id === selectedJobId);
+	const selectedJob = shownJobs.find((j) => j.id === selectedJobId);
 	const missing = loaded && selectedJobId !== null && !selectedJob;
 	// biome-ignore lint/correctness/useExhaustiveDependencies: a different missing job must refetch too
 	useEffect(() => {
@@ -469,10 +590,12 @@ export function Pipeline() {
 	const startsCollapsed = (s: StatusRow) => s.role === 'saved' || s.isEnd;
 	const isOpen = (s: StatusRow) =>
 		filtering ? (openWhileFiltering[s.id] ?? true) : (open[s.id] ?? !startsCollapsed(s));
-	const toggle = (s: StatusRow) =>
-		filtering
-			? setFilterOpen({ key: filterKey, open: { ...openWhileFiltering, [s.id]: !isOpen(s) } })
-			: setOpen({ ...open, [s.id]: !isOpen(s) });
+	const toggle = (s: StatusRow) => {
+		setGrown(s.id);
+		if (filtering)
+			setFilterOpen({ key: filterKey, open: { ...openWhileFiltering, [s.id]: !isOpen(s) } });
+		else setOpen({ ...open, [s.id]: !isOpen(s) });
+	};
 	const named = useMemo(
 		() => new Set(chips.filter((c) => c.kind === 'status').map((c) => c.value)),
 		[chips],
@@ -480,7 +603,7 @@ export function Pipeline() {
 	// The matching jobs by status, in one pass over the list.
 	const matching = useMemo(() => {
 		const byStatus = new Map<number, JobListItem[]>();
-		for (const j of jobs) {
+		for (const j of shownJobs) {
 			if (scope !== 'all' && j.status.isEnd && !named.has(String(j.statusId))) continue;
 			if (!rowMatches(j, KINDS, chips)) continue;
 			const fields = [
@@ -497,7 +620,7 @@ export function Pipeline() {
 			else byStatus.set(j.statusId, [j]);
 		}
 		return byStatus;
-	}, [jobs, chips, query, scope, named]);
+	}, [shownJobs, chips, query, scope, named]);
 	const groups = visible
 		.map((s) => ({ s, group: matching.get(s.id) ?? [] }))
 		.filter(({ s, group }) =>
@@ -512,10 +635,12 @@ export function Pipeline() {
 		if (isOpen(s)) rows += group.length;
 	}
 	// Jobs in end statuses (Rejected, Withdrawn, Accepted…) that show only with Show closed on.
-	const closed = jobs.filter((j) => j.status.isEnd && !j.status.hidden).length;
+	const closed = shownJobs.filter((j) => j.status.isEnd && !j.status.hidden).length;
 	// Expand all / Collapse all act on the groups on screen, not end groups hidden under Active.
 	const onScreen = groups.map((g) => g.s);
+	const anyOpen = onScreen.some(isOpen);
 	const setAll = (expanded: boolean) => {
+		setGrown(null);
 		const next = Object.fromEntries(onScreen.map((s) => [s.id, expanded]));
 		if (filtering) setFilterOpen({ key: filterKey, open: next });
 		else setOpen({ ...open, ...next });
@@ -542,7 +667,8 @@ export function Pipeline() {
 				statuses={statuses}
 				className={tone}
 				icon={flag}
-				pending={moving.has(job.id)}
+				pending={moving.has(job.id) && !placed.has(job.id)}
+				saving={moving.has(job.id) && placed.has(job.id)}
 				onChoose={(s) => choose(job, s)}
 			/>
 		);
@@ -565,6 +691,15 @@ export function Pipeline() {
 		[],
 	);
 	const onRowMomentDone = useCallback(() => handlers.current.finishMoment(), []);
+	// Where the pulse shows: the job's row when it is on screen, else its group's header when that
+	// is, else nowhere (the move was still announced).
+	const pulseInRow =
+		pulse !== null &&
+		groups.some(({ s, group }) => isOpen(s) && group.some((j) => j.id === pulse.jobId));
+	const pulseHeader =
+		pulse !== null && !pulseInRow
+			? shownJobs.find((j) => j.id === pulse.jobId)?.statusId
+			: undefined;
 	// biome-ignore lint/correctness/useExhaustiveDependencies: runs when the row goes missing, not per render
 	useEffect(() => {
 		if (moment && !momentShown) finishMoment();
@@ -610,33 +745,33 @@ export function Pipeline() {
 							onTextChange={setText}
 							count={filtering ? { shown, total: jobs.length, noun: 'jobs' } : undefined}
 						/>
-						<label className="mt-g5 inline-flex min-h-11 items-center gap-g8 text-body md:min-h-8">
-							<input
-								type="checkbox"
-								role="switch"
-								aria-checked={scope === 'all'}
-								checked={scope === 'all'}
-								onChange={(e) => changeScope(e.target.checked ? 'all' : 'active')}
-								className="size-4 accent-primary"
-							/>
-							Show closed ({closed})
-						</label>
-						<div className="mt-g8 flex justify-end gap-g5">
+						{/* One line right above the groups: what shows, and opening or closing them all. */}
+						<div className="mt-g5 flex flex-wrap items-center justify-between gap-g8">
+							<label className="inline-flex min-h-11 items-center gap-g8 text-body text-muted-foreground md:min-h-8">
+								<input
+									type="checkbox"
+									role="switch"
+									aria-checked={scope === 'all'}
+									checked={scope === 'all'}
+									onChange={(e) => changeScope(e.target.checked ? 'all' : 'active')}
+									className="size-4 accent-primary"
+								/>
+								Show closed ({closed})
+							</label>
 							<Button
 								variant="ghost"
-								className="h-11 md:h-8"
-								disabled={onScreen.length === 0 || onScreen.every(isOpen)}
-								onClick={() => setAll(true)}
+								className="h-11 text-muted-foreground md:h-8"
+								disabled={onScreen.length === 0}
+								onClick={() => setAll(!anyOpen)}
 							>
-								<ChevronsUpDownIcon aria-hidden /> Expand all
-							</Button>
-							<Button
-								variant="ghost"
-								className="h-11 md:h-8"
-								disabled={onScreen.length === 0 || !onScreen.some(isOpen)}
-								onClick={() => setAll(false)}
-							>
-								<ChevronsDownUpIcon aria-hidden /> Collapse all
+								<BlurSwap swapKey={anyOpen ? 'collapse' : 'expand'}>
+									{anyOpen ? (
+										<ChevronsDownUpIcon aria-hidden />
+									) : (
+										<ChevronsUpDownIcon aria-hidden />
+									)}
+								</BlurSwap>
+								{anyOpen ? 'Collapse all' : 'Expand all'}
 							</Button>
 						</div>
 						{!loaded ? (
@@ -668,7 +803,6 @@ export function Pipeline() {
 								)}
 								{groups.map(({ s, group }) => {
 									const expanded = isOpen(s);
-									const Chevron = expanded ? ChevronDownIcon : ChevronRightIcon;
 									return (
 										<div key={s.id}>
 											<h2 className="border-b border-border bg-muted text-body font-semibold">
@@ -676,31 +810,39 @@ export function Pipeline() {
 													type="button"
 													aria-expanded={expanded}
 													onClick={() => toggle(s)}
-													className="flex min-h-11 w-full items-center gap-g8 px-g13 text-left"
+													data-pulse={pulseHeader === s.id ? 'ok' : undefined}
+													className={`flex min-h-11 w-full items-center gap-g8 px-g13 text-left ${pulseHeader === s.id ? 'motion-safe:animate-pulse-ok' : ''}`}
 												>
-													<Chevron className="size-4" aria-hidden />
+													<ChevronRightIcon
+														className={`size-4 transition-transform duration-200 ease-out motion-reduce:transition-none ${expanded ? 'rotate-90' : ''}`}
+														aria-hidden
+													/>
 													{s.label}
 													<span className="font-normal text-muted-foreground">{group.length}</span>
 												</button>
 											</h2>
-											{expanded && (
-												<ul>
-													{group.map((j, i) => (
-														<JobRowItem
-															key={j.id}
-															job={j}
-															statuses={statuses}
-															selected={j.id === selectedJobId}
-															onSelect={onSelectRow}
-															onChoose={onChooseRow}
-															moment={moment?.jobId === j.id ? moment : undefined}
-															onMomentDone={onRowMomentDone}
-															pending={moving.has(j.id)}
-															belowFold={(rowsAbove.get(s.id) ?? 0) + i >= FOLD_ROWS}
-														/>
-													))}
-												</ul>
-											)}
+											<GroupBody open={expanded} animate={grown === s.id}>
+												{() => (
+													<ul>
+														{group.map((j, i) => (
+															<JobRowItem
+																key={j.id}
+																job={j}
+																statuses={statuses}
+																selected={j.id === selectedJobId}
+																onSelect={onSelectRow}
+																onChoose={onChooseRow}
+																moment={moment?.jobId === j.id ? moment : undefined}
+																onMomentDone={onRowMomentDone}
+																pending={moving.has(j.id) && !placed.has(j.id)}
+																saving={moving.has(j.id) && placed.has(j.id)}
+																pulsing={pulseInRow && pulse?.jobId === j.id}
+																belowFold={(rowsAbove.get(s.id) ?? 0) + i >= FOLD_ROWS}
+															/>
+														))}
+													</ul>
+												)}
+											</GroupBody>
 										</div>
 									);
 								})}
@@ -748,9 +890,9 @@ export function Pipeline() {
 							<SheetDescription>Save a job to track it in your pipeline.</SheetDescription>
 						</SheetHeader>
 						<JobForm
-							onSaved={() => {
+							onSaved={(id) => {
 								setAdding(false);
-								void refresh();
+								void refresh().then(() => pulseJob(id));
 							}}
 						/>
 					</SheetContent>

@@ -8,7 +8,8 @@ import { api } from '@/lib/api';
 import type { JobInput } from '../../../shared/api';
 
 /** Add-job form. Empty fields are left out so the API sees them as unset. */
-export function JobForm({ onSaved }: { onSaved: () => void }) {
+/** `onSaved` gets the new job's id. */
+export function JobForm({ onSaved }: { onSaved: (jobId: number) => void }) {
 	const [error, setError] = useState('');
 	const [saving, setSaving] = useState(false);
 
@@ -20,8 +21,8 @@ export function JobForm({ onSaved }: { onSaved: () => void }) {
 		setSaving(true);
 		setError('');
 		try {
-			await api.send('POST', '/api/jobs', body as unknown as JobInput);
-			onSaved();
+			const made = await api.send<{ id: number }>('POST', '/api/jobs', body as unknown as JobInput);
+			onSaved(made.id);
 		} catch {
 			setError("Couldn't save that job. Check the links are full URLs.");
 			setSaving(false);

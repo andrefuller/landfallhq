@@ -8,6 +8,9 @@ The pipeline is the list of every job you track, grouped by status. Each job ope
 - Jobs in end statuses (Rejected, Withdrawn, Ghosted, Accepted) are hidden until you turn on **Show closed (n)**.
 - A closed job's row shows how long it has been quiet, counted from the last contact. **Closed jobs show** in **Settings → Statuses** can count from the day it closed instead ("closed 12d ago"), or show nothing.
 - Search with status, company, person and title chips, or plain text. Chips of one kind widen the list; different kinds narrow it.
+- Changing a job's status moves its row at once and flashes it green once the change is saved. If it can't be saved, the row goes back and says so. Moves to Applied, Offer and Accepted wait for the save, and Rejected asks first.
+- The status menu puts the likely next status first, then the other open statuses, then the end statuses below a line.
+- One button by **Show closed** collapses every group, or expands them all when none is open.
 - Interview rounds are numbered by date and shown in the Settings time zone, whatever zone the phone is in.
 - A new phone screen moves a job to Recruiter Screen (or Interviewing when that's hidden), forward only. Marking the last pending round Rejected asks before moving the job.
 - Deleting a job can't be undone. To keep its history, change its status instead.
