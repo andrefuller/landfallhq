@@ -1,10 +1,4 @@
-import {
-	ChevronDownIcon,
-	ChevronRightIcon,
-	ChevronsDownUpIcon,
-	ChevronsUpDownIcon,
-	PlusIcon,
-} from 'lucide-react';
+import { ChevronRightIcon, ChevronsDownUpIcon, ChevronsUpDownIcon, PlusIcon } from 'lucide-react';
 import { m, useReducedMotion } from 'motion/react';
 import {
 	createContext,
@@ -42,7 +36,7 @@ import {
 	SheetTitle,
 } from '@/components/ui/sheet';
 import { ApiError, api } from '@/lib/api';
-import { PULSE_MS } from '@/lib/motion-timing';
+import { GROW_MS, PULSE_MS } from '@/lib/motion-timing';
 import type { ClosedQuiet, JobDetail, JobListItem, StatusRow } from '../../shared/api';
 import { daysBetween, todayIn } from '../../shared/dates';
 import { AppliedDialog } from '../features/jobs/AppliedDialog';
@@ -136,6 +130,53 @@ function QuietBadge({ job }: { job: JobListItem }) {
 		>
 			{job.daysQuiet}d quiet
 		</Badge>
+	);
+}
+
+const SHUT = { height: 0, clipPath: 'inset(0 0 100% 0)' };
+const OPEN = { height: 'auto', clipPath: 'inset(0 0 0% 0)' };
+
+/**
+ * A group's rows. A group opened or closed on its own grows from its header while its rows wipe
+ * in from the top, and shrinks back when closed (its rows stay until then). Others (on load,
+ * Expand all, a filter) just appear and go, as does everything with Reduce Motion.
+ */
+function GroupBody({
+	open,
+	animate,
+	children,
+}: {
+	open: boolean;
+	animate: boolean;
+	/** The rows, built only while they show. */
+	children: () => ReactNode;
+}) {
+	const still = useReducedMotion() ?? false;
+	const moving = animate && !still;
+	const [shown, setShown] = useState(open);
+	const [was, setWas] = useState(open);
+	if (open !== was) {
+		setWas(open);
+		if (open) setShown(true);
+		else if (!moving) setShown(false);
+	}
+	useEffect(() => {
+		if (open || !shown) return;
+		const t = setTimeout(() => setShown(false), GROW_MS);
+		return () => clearTimeout(t);
+	}, [open, shown]);
+	if (!shown) return null;
+	return (
+		<m.div
+			data-group-body
+			data-animate={String(animate)}
+			initial={moving ? SHUT : false}
+			animate={open ? OPEN : SHUT}
+			transition={{ duration: moving ? GROW_MS / 1000 : 0, ease: 'easeOut' }}
+			className="overflow-hidden"
+		>
+			{children()}
+		</m.div>
 	);
 }
 
@@ -301,6 +342,8 @@ export function Pipeline() {
 			return next;
 		});
 	const [open, setOpen] = useState<Record<number, boolean>>({});
+	// The group last opened or closed on its own: only it grows or shrinks.
+	const [grown, setGrown] = useState<number | null>(null);
 	// While a filter is on, groups open and close here instead, so the open state for the
 	// unfiltered list is left as it was. Not saved: a new filter starts with every group open.
 	const [filterOpen, setFilterOpen] = useState<{ key: string; open: Record<number, boolean> }>({
@@ -528,10 +571,12 @@ export function Pipeline() {
 	const startsCollapsed = (s: StatusRow) => s.role === 'saved' || s.isEnd;
 	const isOpen = (s: StatusRow) =>
 		filtering ? (openWhileFiltering[s.id] ?? true) : (open[s.id] ?? !startsCollapsed(s));
-	const toggle = (s: StatusRow) =>
-		filtering
-			? setFilterOpen({ key: filterKey, open: { ...openWhileFiltering, [s.id]: !isOpen(s) } })
-			: setOpen({ ...open, [s.id]: !isOpen(s) });
+	const toggle = (s: StatusRow) => {
+		setGrown(s.id);
+		if (filtering)
+			setFilterOpen({ key: filterKey, open: { ...openWhileFiltering, [s.id]: !isOpen(s) } });
+		else setOpen({ ...open, [s.id]: !isOpen(s) });
+	};
 	const named = useMemo(
 		() => new Set(chips.filter((c) => c.kind === 'status').map((c) => c.value)),
 		[chips],
@@ -574,7 +619,9 @@ export function Pipeline() {
 	const closed = shownJobs.filter((j) => j.status.isEnd && !j.status.hidden).length;
 	// Expand all / Collapse all act on the groups on screen, not end groups hidden under Active.
 	const onScreen = groups.map((g) => g.s);
+	const anyOpen = onScreen.some(isOpen);
 	const setAll = (expanded: boolean) => {
+		setGrown(null);
 		const next = Object.fromEntries(onScreen.map((s) => [s.id, expanded]));
 		if (filtering) setFilterOpen({ key: filterKey, open: next });
 		else setOpen({ ...open, ...next });
@@ -679,33 +726,34 @@ export function Pipeline() {
 							onTextChange={setText}
 							count={filtering ? { shown, total: jobs.length, noun: 'jobs' } : undefined}
 						/>
-						<label className="mt-g5 inline-flex min-h-11 items-center gap-g8 text-body md:min-h-8">
-							<input
-								type="checkbox"
-								role="switch"
-								aria-checked={scope === 'all'}
-								checked={scope === 'all'}
-								onChange={(e) => changeScope(e.target.checked ? 'all' : 'active')}
-								className="size-4 accent-primary"
-							/>
-							Show closed ({closed})
-						</label>
-						<div className="mt-g8 flex justify-end gap-g5">
+						{/* One line right above the groups: what shows, and opening or closing them all. */}
+						<div className="mt-g5 flex flex-wrap items-center justify-between gap-g8">
+							<label className="inline-flex min-h-11 items-center gap-g8 text-body md:min-h-8">
+								<input
+									type="checkbox"
+									role="switch"
+									aria-checked={scope === 'all'}
+									checked={scope === 'all'}
+									onChange={(e) => changeScope(e.target.checked ? 'all' : 'active')}
+									className="size-4 accent-primary"
+								/>
+								Show closed ({closed})
+							</label>
 							<Button
 								variant="ghost"
 								className="h-11 md:h-8"
-								disabled={onScreen.length === 0 || onScreen.every(isOpen)}
-								onClick={() => setAll(true)}
+								disabled={onScreen.length === 0}
+								onClick={() => setAll(!anyOpen)}
 							>
-								<ChevronsUpDownIcon aria-hidden /> Expand all
-							</Button>
-							<Button
-								variant="ghost"
-								className="h-11 md:h-8"
-								disabled={onScreen.length === 0 || !onScreen.some(isOpen)}
-								onClick={() => setAll(false)}
-							>
-								<ChevronsDownUpIcon aria-hidden /> Collapse all
+								{anyOpen ? (
+									<>
+										<ChevronsDownUpIcon aria-hidden /> Collapse all
+									</>
+								) : (
+									<>
+										<ChevronsUpDownIcon aria-hidden /> Expand all
+									</>
+								)}
 							</Button>
 						</div>
 						{!loaded ? (
@@ -737,7 +785,6 @@ export function Pipeline() {
 								)}
 								{groups.map(({ s, group }) => {
 									const expanded = isOpen(s);
-									const Chevron = expanded ? ChevronDownIcon : ChevronRightIcon;
 									return (
 										<div key={s.id}>
 											<h2 className="border-b border-border bg-muted text-body font-semibold">
@@ -748,31 +795,36 @@ export function Pipeline() {
 													data-pulse={pulseHeader === s.id ? 'ok' : undefined}
 													className={`flex min-h-11 w-full items-center gap-g8 px-g13 text-left ${pulseHeader === s.id ? 'motion-safe:animate-pulse-ok' : ''}`}
 												>
-													<Chevron className="size-4" aria-hidden />
+													<ChevronRightIcon
+														className={`size-4 transition-transform duration-200 ease-out motion-reduce:transition-none ${expanded ? 'rotate-90' : ''}`}
+														aria-hidden
+													/>
 													{s.label}
 													<span className="font-normal text-muted-foreground">{group.length}</span>
 												</button>
 											</h2>
-											{expanded && (
-												<ul>
-													{group.map((j, i) => (
-														<JobRowItem
-															key={j.id}
-															job={j}
-															statuses={statuses}
-															selected={j.id === selectedJobId}
-															onSelect={onSelectRow}
-															onChoose={onChooseRow}
-															moment={moment?.jobId === j.id ? moment : undefined}
-															onMomentDone={onRowMomentDone}
-															pending={moving.has(j.id) && !placed.has(j.id)}
-															saving={placed.has(j.id)}
-															pulsing={pulseInRow && pulse?.jobId === j.id}
-															belowFold={(rowsAbove.get(s.id) ?? 0) + i >= FOLD_ROWS}
-														/>
-													))}
-												</ul>
-											)}
+											<GroupBody open={expanded} animate={grown === s.id}>
+												{() => (
+													<ul>
+														{group.map((j, i) => (
+															<JobRowItem
+																key={j.id}
+																job={j}
+																statuses={statuses}
+																selected={j.id === selectedJobId}
+																onSelect={onSelectRow}
+																onChoose={onChooseRow}
+																moment={moment?.jobId === j.id ? moment : undefined}
+																onMomentDone={onRowMomentDone}
+																pending={moving.has(j.id) && !placed.has(j.id)}
+																saving={placed.has(j.id)}
+																pulsing={pulseInRow && pulse?.jobId === j.id}
+																belowFold={(rowsAbove.get(s.id) ?? 0) + i >= FOLD_ROWS}
+															/>
+														))}
+													</ul>
+												)}
+											</GroupBody>
 										</div>
 									);
 								})}

@@ -349,7 +349,7 @@ describe('Pipeline', () => {
 		expect(screen.getByText('Saved Job')).toBeInTheDocument();
 	});
 
-	it('Expand all and Collapse all open and close every group', async () => {
+	it('one toggle collapses every group, then expands every group', async () => {
 		mockApi([
 			job(1, 'Saved Job', saved),
 			job(2, 'Rejected Job', rejected),
@@ -358,21 +358,52 @@ describe('Pipeline', () => {
 		mount();
 		await screen.findByText('Applied Job');
 		await userEvent.click(closedSwitch());
-		const expand = screen.getByRole('button', { name: 'Expand all' });
-		const collapse = screen.getByRole('button', { name: 'Collapse all' });
-		await userEvent.click(expand);
-		for (const t of ['Saved Job', 'Rejected Job', 'Applied Job'])
-			expect(screen.getByText(t)).toBeInTheDocument();
-		expect(expand).toBeDisabled();
-		await userEvent.click(collapse);
+		// Applied is open, so the one toggle offers Collapse all, and there is no Expand all.
+		expect(screen.queryByRole('button', { name: 'Expand all' })).toBeNull();
+		await userEvent.click(screen.getByRole('button', { name: 'Collapse all' }));
 		for (const t of ['Saved Job', 'Rejected Job', 'Applied Job'])
 			expect(screen.queryByText(t)).toBeNull();
-		expect(collapse).toBeDisabled();
-		expect(expand).toBeEnabled();
+		expect(screen.queryByRole('button', { name: 'Collapse all' })).toBeNull();
+		await userEvent.click(screen.getByRole('button', { name: 'Expand all' }));
+		for (const t of ['Saved Job', 'Rejected Job', 'Applied Job'])
+			expect(screen.getByText(t)).toBeInTheDocument();
+		await userEvent.click(screen.getByRole('button', { name: 'Collapse all' }));
 		// One group can still be opened on its own afterwards.
 		await userEvent.click(screen.getByRole('button', { name: /^Applied/ }));
 		expect(screen.getByText('Applied Job')).toBeInTheDocument();
 		expect(screen.queryByText('Saved Job')).toBeNull();
+	});
+
+	it('the toggle sits on the Show closed line', async () => {
+		mockApi([job(1, 'Applied Job', applied)]);
+		mount();
+		await screen.findByText('Applied Job');
+		const toggle = screen.getByRole('button', { name: 'Collapse all' });
+		expect(toggle.parentElement).toContainElement(closedSwitch());
+	});
+
+	it('collapsing one group shrinks it, then removes its rows', async () => {
+		mockApi([job(1, 'Applied Job', applied)]);
+		mount();
+		await screen.findByText('Applied Job');
+		const head = screen.getByRole('button', { name: /^Applied\s*1$/ });
+		await userEvent.click(head);
+		expect(head).toHaveAttribute('aria-expanded', 'false');
+		await waitFor(() => expect(screen.queryByText('Applied Job')).toBeNull());
+	});
+
+	it('a tapped group animates; Expand all and Collapse all do not', async () => {
+		mockApi([job(1, 'Saved Job', saved), job(3, 'Applied Job', applied)]);
+		mount();
+		await screen.findByText('Applied Job');
+		await userEvent.click(screen.getByRole('button', { name: /^Saved/ }));
+		const body = (t: string) => screen.getByText(t).closest('[data-group-body]');
+		expect(body('Saved Job')).toHaveAttribute('data-animate', 'true');
+		expect(body('Applied Job')).toHaveAttribute('data-animate', 'false');
+		await userEvent.click(screen.getByRole('button', { name: 'Collapse all' }));
+		await userEvent.click(screen.getByRole('button', { name: 'Expand all' }));
+		expect(body('Saved Job')).toHaveAttribute('data-animate', 'false');
+		expect(body('Applied Job')).toHaveAttribute('data-animate', 'false');
 	});
 
 	it('choosing Applied opens the applied dialog and posts date/method', async () => {
@@ -618,7 +649,8 @@ describe('Pipeline filters', () => {
 		await userEvent.type(box, 'match');
 		expect(row('Match Saved')).toBeInTheDocument();
 		await userEvent.click(screen.getByRole('button', { name: /^Applied/ }));
-		expect(row('Match Applied')).toBeNull();
+		// A group closed on its own shrinks first, then its rows go.
+		await waitFor(() => expect(row('Match Applied')).toBeNull());
 		await userEvent.click(screen.getByRole('button', { name: 'Collapse all' }));
 		expect(row('Match Saved')).toBeNull();
 		await userEvent.click(screen.getByRole('button', { name: 'Expand all' }));
@@ -627,7 +659,8 @@ describe('Pipeline filters', () => {
 		await userEvent.clear(box);
 		// As before the filter: Applied open, Saved collapsed.
 		expect(row('Match Applied')).toBeInTheDocument();
-		expect(row('Match Saved')).toBeNull();
+		// A group closed on its own shrinks first, then its rows go.
+		await waitFor(() => expect(row('Match Saved')).toBeNull());
 	});
 
 	it('a new filter starts with every matching group open', async () => {
@@ -638,7 +671,8 @@ describe('Pipeline filters', () => {
 		const box = screen.getByRole('combobox', { name: 'Search jobs' });
 		await userEvent.type(box, 'mat');
 		await userEvent.click(screen.getByRole('button', { name: /^Applied/ }));
-		expect(row('Match Applied')).toBeNull();
+		// A group closed on its own shrinks first, then its rows go.
+		await waitFor(() => expect(row('Match Applied')).toBeNull());
 		await userEvent.type(box, 'ch');
 		expect(row('Match Applied')).toBeInTheDocument();
 	});
@@ -647,9 +681,6 @@ describe('Pipeline filters', () => {
 		mockApi([job(1, 'Applied Job', applied), job(2, 'Rejected Job', rejected)]);
 		mount();
 		await screen.findByText('Applied Job');
-		await userEvent.click(screen.getByRole('button', { name: /^Saved/ }));
-		// Everything on screen is open; the hidden Rejected group doesn't count.
-		expect(screen.getByRole('button', { name: 'Expand all' })).toBeDisabled();
 		await userEvent.click(screen.getByRole('button', { name: 'Collapse all' }));
 		await userEvent.click(screen.getByRole('button', { name: 'Expand all' }));
 		await userEvent.click(closedSwitch());
@@ -1170,7 +1201,8 @@ function heldMoves(start: JobListItem[]) {
 /** The label of the group a job's row sits in. */
 function groupOf(title: string) {
 	const row = screen.getByText(title).closest('li') as HTMLElement;
-	const group = row.closest('ul')?.parentElement as HTMLElement;
+	let group = row.parentElement as HTMLElement;
+	while (!group.querySelector(':scope > h2')) group = group.parentElement as HTMLElement;
 	return group.querySelector('h2 button')?.childNodes[1]?.textContent;
 }
 
