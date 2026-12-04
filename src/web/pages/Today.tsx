@@ -643,6 +643,7 @@ export function Today() {
 											when={`${weekday(day)}, ${shortDay(day)} · ${time(i.startsAt)}`}
 											href={jobLink(i.jobId)}
 											onChanged={load}
+											leaveOnAnswer
 										/>
 									);
 								})}

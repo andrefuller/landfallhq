@@ -16,6 +16,7 @@ function mount(
 		pending?: ReturnType<typeof pendingItem>[];
 		ollamaReady?: boolean | null;
 		progress?: () => MailProgressResponse;
+		routes?: Parameters<typeof mockRoutes>[0];
 	} = {},
 ) {
 	const calls = mockRoutes({
@@ -27,6 +28,7 @@ function mount(
 		'POST /api/mail/1/got-it': () => ({ ok: true }),
 		'POST /api/mail/9/got-it': () => ({ ok: true }),
 		'POST /api/mail/2/not-this-job': () => ({ ok: true, notUndone: [5] }),
+		...opts.routes,
 	});
 	const view = render(
 		<MemoryRouter>
@@ -283,4 +285,72 @@ describe('FromEmailCard', () => {
 			expect(screen.queryByRole('region', { name: 'From your email' })).not.toBeInTheDocument(),
 		);
 	});
+
+	it('Got it folds the card away before the server answers', async () => {
+		const gotIt = held();
+		mount({
+			cards: [
+				emailCard({ mail: { ...emailCard().mail, id: 1 } }),
+				emailCard({ mail: { ...emailCard().mail, id: 2, subject: 'Another' } }),
+			],
+			routes: { 'POST /api/mail/1/got-it': gotIt.route },
+		});
+		const [first] = await screen.findAllByRole('button', { name: 'Got it' });
+		await userEvent.click(first as HTMLElement);
+		expect(screen.getAllByRole('button', { name: 'Got it' })).toHaveLength(1);
+		await gotIt.answer({ ok: true });
+	});
+
+	it('a failed Got it grows the card back and says so', async () => {
+		mount({
+			cards: [emailCard({ mail: { ...emailCard().mail, id: 1 } })],
+			routes: { 'POST /api/mail/1/got-it': () => json(500, { error: 'boom' }) },
+		});
+		await userEvent.click(await screen.findByRole('button', { name: 'Got it' }));
+		expect(await screen.findByRole('alert')).toHaveTextContent("Couldn't close it. Try again.");
+		expect(screen.getByRole('button', { name: 'Got it' })).toBeEnabled();
+	});
+
+	it('an undo that lands flashes the card', async () => {
+		mount({
+			cards: [
+				emailCard({
+					mail: { ...emailCard().mail, id: 1 },
+					done: [
+						proposal({
+							id: 5,
+							kind: 'link_round',
+							state: 'applied',
+							payload: { interviewId: 3, round: 2, startsAt: null },
+						}),
+					],
+				}),
+			],
+			routes: { 'POST /api/proposals/5/undo': () => ({ ok: true }) },
+		});
+		await userEvent.click(await screen.findByRole('button', { name: /^Undo:/ }));
+		const card = screen.getByRole('button', { name: 'Got it' }).closest('li');
+		await waitFor(() => expect(card).toHaveAttribute('data-pulse', 'ok'));
+	});
+
+	it("Got it on an email the app couldn't read folds it away at once", async () => {
+		const gotIt = held();
+		mount({
+			pending: [pendingItem({ failed: true })],
+			routes: { 'POST /api/mail/9/got-it': gotIt.route },
+		});
+		await userEvent.click(await screen.findByRole('button', { name: 'Got it' }));
+		expect(screen.queryByRole('button', { name: 'Got it' })).toBeNull();
+		await gotIt.answer({ ok: true });
+	});
 });
+
+/** A route held open until the test answers it. */
+function held() {
+	let answer: (r: unknown) => void = () => {};
+	const route = () =>
+		new Promise((r) => {
+			answer = r;
+		});
+	return { route, answer: (r: unknown) => act(async () => answer(r)) };
+}

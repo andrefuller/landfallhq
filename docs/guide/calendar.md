@@ -7,6 +7,7 @@ The app keeps interview rounds in Google Calendar and follows recruiters' invite
 - Each round gets its own event, or is linked to a recruiter's invite within 2 hours of its time.
 - An invite that arrives after the app's event links the round (taking its time) and deletes the app's event, so you don't see it twice.
 - An upcoming invite with no round asks **Add round on {date}?** on Today. Nothing changes until you answer.
+- Answering folds the question away at once; it comes back with a note if the answer can't be saved.
 - Deleting an upcoming round's event in Calendar cancels the round at the next sync.
 - A failed push is retried up to three runs in a row; edit the round to retry after that.
 

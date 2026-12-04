@@ -1,27 +1,50 @@
+import { m } from 'motion/react';
 import { useEffect, useId, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { api } from '@/lib/api';
+import { foldMotion, useFold } from '@/lib/fold';
 import type { WrapUp, WrapUpResponse } from '../../../shared/api';
 import { useAnnounce } from '../moments/announce';
 import { WrapUpList } from './WrapUpList';
 
-function Card({ item, onDismissed }: { item: WrapUp; onDismissed: () => void }) {
+function Card({
+	item,
+	onDismissed,
+	leaving,
+	still,
+	onFold,
+	onUnfold,
+}: {
+	item: WrapUp;
+	onDismissed: () => void;
+	/** Dismissed or done: folding away before the server answers. */
+	leaving: boolean;
+	still: boolean;
+	onFold: () => void;
+	/** Dismissing failed: it grows back. */
+	onUnfold: () => void;
+}) {
 	const headingId = useId();
 	const [error, setError] = useState('');
 	const announce = useAnnounce();
 	async function dismiss() {
+		// Folding away already: one Dismiss is enough.
+		if (leaving) return;
 		setError('');
+		onFold();
 		try {
 			await api.send('POST', `/api/wrapup/${item.id}/dismiss`);
 			onDismissed();
 		} catch {
+			onUnfold();
 			setError("Couldn't dismiss it. Try again.");
 		}
 	}
 	return (
-		<section
+		<m.section
+			{...foldMotion(leaving, still)}
 			aria-labelledby={headingId}
-			className="grid gap-g8 rounded-xl border border-border bg-card px-g21 py-g13"
+			className="grid gap-g8 overflow-hidden rounded-xl border border-border bg-card px-g21 py-g13"
 		>
 			<h2 id={headingId} className="font-semibold text-body">
 				To wrap up your search
@@ -43,6 +66,7 @@ function Card({ item, onDismissed }: { item: WrapUp; onDismissed: () => void }) 
 						type="button"
 						variant="link"
 						className="h-11 px-g8 md:h-9"
+						disabled={leaving}
 						onClick={() => void dismiss()}
 					>
 						Dismiss
@@ -54,7 +78,7 @@ function Card({ item, onDismissed }: { item: WrapUp; onDismissed: () => void }) 
 					{error}
 				</p>
 			)}
-		</section>
+		</m.section>
 	);
 }
 
@@ -65,6 +89,7 @@ function Card({ item, onDismissed }: { item: WrapUp; onDismissed: () => void }) 
 export function WrapUpCards() {
 	const [items, setItems] = useState<WrapUp[]>([]);
 	const [failed, setFailed] = useState(false);
+	const { leaving, fold, unfold, gone, still } = useFold<number>();
 	useEffect(() => {
 		api.get<WrapUpResponse>('/api/wrapup').then(
 			(r) => setItems(r.items ?? []),
@@ -78,7 +103,13 @@ export function WrapUpCards() {
 		<Card
 			key={item.id}
 			item={item}
-			onDismissed={() => setItems((list) => list.filter((x) => x.id !== item.id))}
+			onDismissed={() =>
+				gone(item.id, () => setItems((list) => list.filter((x) => x.id !== item.id)))
+			}
+			leaving={leaving.has(item.id)}
+			still={still}
+			onFold={() => fold(item.id)}
+			onUnfold={() => unfold(item.id)}
 		/>
 	));
 }

@@ -1395,3 +1395,135 @@ describe('Today: actions respond at once and confirm', () => {
 		expect(withdraw).not.toHaveClass('md:h-8');
 	});
 });
+
+describe('Today: the other cards respond at once and confirm', () => {
+	beforeEach(() => {
+		vi.useFakeTimers({ shouldAdvanceTime: true, now: new Date('2026-11-05T20:15:00Z') });
+	});
+
+	/** A route held open until the test answers it. */
+	function held() {
+		let answer: (r: unknown) => void = () => {};
+		const route = () =>
+			new Promise((r) => {
+				answer = r;
+			});
+		return { route, answer: (r: unknown) => act(async () => answer(r)) };
+	}
+	const halcyon = round({
+		id: 2,
+		startsAt: '2026-11-05T16:00:00Z',
+		job: { title: 'Staff Software Engineer', company: 'Halcyon', logoUrl: null },
+	});
+	const halcyonRow = async () =>
+		(await screen.findByLabelText('Outcome of Halcyon round 1')).closest('li') as HTMLElement;
+
+	it('Dismiss folds the wrap-up card away before the server answers', async () => {
+		const dismiss = held();
+		mount(empty, {
+			'GET /api/wrapup': () => ({ items: [wrapUpItem()] }),
+			'POST /api/wrapup/7/dismiss': dismiss.route,
+		});
+		const card = await screen.findByRole('region', { name: 'To wrap up your search' });
+		await userEvent.click(within(card).getByRole('button', { name: 'Dismiss' }));
+		expect(screen.queryByRole('region', { name: 'To wrap up your search' })).toBeNull();
+		await dismiss.answer(json(204, null));
+	});
+
+	it('a failed wrap-up Dismiss grows the card back and says so', async () => {
+		mount(empty, {
+			'GET /api/wrapup': () => ({ items: [wrapUpItem()] }),
+			'POST /api/wrapup/7/dismiss': () => json(500, { error: 'boom' }),
+		});
+		const card = await screen.findByRole('region', { name: 'To wrap up your search' });
+		await userEvent.click(within(card).getByRole('button', { name: 'Dismiss' }));
+		expect(await within(card).findByRole('alert')).toHaveTextContent("Couldn't dismiss it.");
+		expect(screen.getByRole('region', { name: 'To wrap up your search' })).toBeInTheDocument();
+	});
+
+	it('a double-click on the wrap-up Dismiss sends it once', async () => {
+		const calls = mount(empty, {
+			'GET /api/wrapup': () => ({ items: [wrapUpItem()] }),
+			'POST /api/wrapup/7/dismiss': () => json(204, null),
+		});
+		const card = await screen.findByRole('region', { name: 'To wrap up your search' });
+		await userEvent.dblClick(within(card).getByRole('button', { name: 'Dismiss' }));
+		await waitFor(() =>
+			expect(screen.queryByRole('region', { name: 'To wrap up your search' })).toBeNull(),
+		);
+		expect(calls.filter((c) => c.url === '/api/wrapup/7/dismiss')).toHaveLength(1);
+	});
+
+	it('a picked outcome shows at once, before the server answers', async () => {
+		const save = held();
+		mount({ ...empty, interviews: [halcyon] }, { 'PATCH /api/interviews/2': save.route });
+		const row = await halcyonRow();
+		await userEvent.selectOptions(
+			within(row).getByLabelText('Outcome of Halcyon round 1'),
+			'passed',
+		);
+		// The menu gives way to the Passed chip.
+		expect(within(row).queryByRole('combobox')).toBeNull();
+		expect(within(row).getByText('Passed')).toBeInTheDocument();
+		await save.answer({});
+	});
+
+	it('a failed outcome goes back to Outcome? and says so', async () => {
+		mount(
+			{ ...empty, interviews: [halcyon] },
+			{ 'PATCH /api/interviews/2': () => json(500, { error: 'boom' }) },
+		);
+		const row = await halcyonRow();
+		await userEvent.selectOptions(
+			within(row).getByLabelText('Outcome of Halcyon round 1'),
+			'passed',
+		);
+		expect(await within(row).findByRole('alert')).toHaveTextContent(
+			"Couldn't save the outcome. Try again.",
+		);
+		expect(within(row).getByLabelText('Outcome of Halcyon round 1')).toHaveDisplayValue('Outcome?');
+	});
+
+	it('a saved outcome flashes the round', async () => {
+		mount({ ...empty, interviews: [halcyon] }, { 'PATCH /api/interviews/2': () => ({}) });
+		const row = await halcyonRow();
+		await userEvent.selectOptions(
+			within(row).getByLabelText('Outcome of Halcyon round 1'),
+			'passed',
+		);
+		await waitFor(() => expect(row).toHaveAttribute('data-pulse', 'ok'));
+	});
+
+	it('a drafted thank-you flashes the round', async () => {
+		mount(
+			{ ...empty, interviews: [halcyon] },
+			{ 'POST /api/interviews/2/thank-you': () => json(201, thankYou({ id: 8 })) },
+		);
+		const row = await halcyonRow();
+		await userEvent.click(within(row).getByRole('button', { name: /Draft thank-you/ }));
+		await waitFor(() => expect(row).toHaveAttribute('data-pulse', 'ok'));
+	});
+
+	it('answering How did it go? folds the round away before the server answers', async () => {
+		const save = held();
+		mount(
+			{ ...empty, pastRounds: [round({ id: 5, startsAt: '2026-11-03T15:00:00Z' })] },
+			{ 'PATCH /api/interviews/5': save.route },
+		);
+		const list = await screen.findByRole('list', { name: 'How did it go?' });
+		await userEvent.selectOptions(within(list).getByLabelText(/^Outcome of/), 'passed');
+		expect(within(list).queryAllByRole('listitem')).toHaveLength(0);
+		await save.answer({ askReject: null });
+	});
+
+	it('a failed answer to How did it go? grows the round back', async () => {
+		mount(
+			{ ...empty, pastRounds: [round({ id: 5, startsAt: '2026-11-03T15:00:00Z' })] },
+			{ 'PATCH /api/interviews/5': () => json(500, { error: 'boom' }) },
+		);
+		const list = await screen.findByRole('list', { name: 'How did it go?' });
+		await userEvent.selectOptions(within(list).getByLabelText(/^Outcome of/), 'passed');
+		expect(await within(list).findByRole('alert')).toBeInTheDocument();
+		expect(within(list).getAllByRole('listitem')).toHaveLength(1);
+	});
+});
