@@ -1088,9 +1088,10 @@ describe('Pipeline: loading and errors', () => {
 		expect(await screen.findByText('No jobs yet. Add one or paste a posting.')).toBeInTheDocument();
 	});
 
-	it('the status button is busy while a move is in flight', async () => {
+	it('the status button says Moving… while a move that waits is in flight', async () => {
 		let release: () => void = () => {};
-		const base = mockApi([job(1, 'Applied Job', applied)]);
+		// Back to Applied waits for the server (it may need the applied dialog).
+		const base = mockApi([job(1, 'Applied Job', screen_)]);
 		const fetchMock = vi.mocked(fetch);
 		const inner = fetchMock.getMockImplementation();
 		fetchMock.mockImplementation(async (input, init) => {
@@ -1104,7 +1105,7 @@ describe('Pipeline: loading and errors', () => {
 			return inner?.(input, init) as Promise<Response>;
 		});
 		mount();
-		await chooseStatus('Applied Job', 'Recruiter Screen');
+		await chooseStatus('Applied Job', 'Applied');
 		const button = screen.getByRole('button', { name: 'Change status for Applied Job' });
 		await waitFor(() => expect(button).toBeDisabled());
 		expect(button).toHaveTextContent('Moving…');
@@ -1122,5 +1123,147 @@ describe('Pipeline: loading and errors', () => {
 		fireEvent.click(overlay);
 		await new Promise((r) => setTimeout(r, 10));
 		expect(screen.getByRole('heading', { name: 'Add job' })).toBeInTheDocument();
+	});
+});
+
+/**
+ * A server whose status moves wait for the test: `answer(id, ok)` lets job `id`'s pending move
+ * finish. A move that succeeds changes the list later GETs return.
+ */
+function heldMoves(start: JobListItem[]) {
+	const calls = mockApi(start);
+	let list = start;
+	const pending = new Map<number, (ok: boolean) => void>();
+	const all = [saved, applied, screen_, secret, rejected];
+	const fetchMock = vi.mocked(fetch);
+	const inner = fetchMock.getMockImplementation();
+	fetchMock.mockImplementation(async (input, init) => {
+		const url = String(input);
+		const move = /^\/api\/jobs\/(\d+)\/status$/.exec(url);
+		if (move) {
+			const id = Number(move[1]);
+			const { statusId } = JSON.parse(String(init?.body));
+			calls.push({ method: 'POST', url, body: { statusId } });
+			const ok = await new Promise<boolean>((r) => pending.set(id, r));
+			if (!ok) return json(500, { error: 'boom' });
+			const to = all.find((s) => s.id === statusId) as StatusRow;
+			list = list.map((j) => (j.id === id ? { ...j, statusId, status: to } : j));
+			return json(200, { id, history: [{ id: 99 }] });
+		}
+		if (url === '/api/jobs' && (init?.method ?? 'GET') === 'GET') return json(200, { jobs: list });
+		return inner?.(input, init) as Promise<Response>;
+	});
+	return {
+		calls,
+		answer: async (id: number, ok: boolean) => {
+			await vi.waitFor(() => expect(pending.has(id)).toBe(true));
+			const r = pending.get(id);
+			pending.delete(id);
+			await act(async () => r?.(ok));
+		},
+	};
+}
+
+/** The label of the group a job's row sits in. */
+function groupOf(title: string) {
+	const row = screen.getByText(title).closest('li') as HTMLElement;
+	const group = row.closest('ul')?.parentElement as HTMLElement;
+	return group.querySelector('h2 button')?.childNodes[1]?.textContent;
+}
+
+describe('Pipeline: moves respond at once', () => {
+	it('a move shows in its new group before the save answers', async () => {
+		const server = heldMoves([job(1, 'Applied Job', applied)]);
+		mount();
+		await chooseStatus('Applied Job', 'Recruiter Screen');
+		expect(groupOf('Applied Job')).toBe('Recruiter Screen');
+		const button = screen.getByRole('button', { name: 'Change status for Applied Job' });
+		expect(button).toHaveTextContent('Recruiter Screen');
+		expect(button).toBeDisabled();
+		await server.answer(1, true);
+		await waitFor(() =>
+			expect(screen.getByRole('button', { name: 'Change status for Applied Job' })).toBeEnabled(),
+		);
+		expect(groupOf('Applied Job')).toBe('Recruiter Screen');
+	});
+
+	it('a failed move goes back to its group and says so', async () => {
+		const server = heldMoves([job(1, 'Applied Job', applied)]);
+		mount();
+		await chooseStatus('Applied Job', 'Recruiter Screen');
+		expect(groupOf('Applied Job')).toBe('Recruiter Screen');
+		await server.answer(1, false);
+		expect(await screen.findByRole('alert')).toHaveTextContent(
+			"Couldn't move Applied Job. Try again.",
+		);
+		await waitFor(() => expect(groupOf('Applied Job')).toBe('Applied'));
+	});
+
+	it('a list answer that left before the move does not undo it', async () => {
+		mockApi([job(1, 'Applied Job', applied)]);
+		let release: (r: Response) => void = () => {};
+		let moveOk: (r: Response) => void = () => {};
+		const fetchMock = vi.mocked(fetch);
+		const inner = fetchMock.getMockImplementation();
+		let gets = 0;
+		fetchMock.mockImplementation(async (input, init) => {
+			const url = String(input);
+			if (url === '/api/jobs' && (init?.method ?? 'GET') === 'GET') {
+				gets++;
+				if (gets === 2)
+					// A refresh in flight from before the move: it answers with the old status.
+					return new Promise<Response>((r) => {
+						release = r;
+					});
+			}
+			if (url.endsWith('/status'))
+				return new Promise<Response>((r) => {
+					moveOk = r;
+				});
+			return inner?.(input, init) as Promise<Response>;
+		});
+		mount('/pipeline?add=1');
+		await screen.findByText('Applied Job');
+		// Saving the Add job form starts a list refresh that hangs until released.
+		await userEvent.type(screen.getByLabelText('Title'), 'Other');
+		await userEvent.type(screen.getByLabelText('Company'), 'Acme');
+		await userEvent.click(screen.getByRole('button', { name: /^Save/ }));
+		await vi.waitFor(() => expect(gets).toBe(2));
+		await chooseStatus('Applied Job', 'Recruiter Screen');
+		await act(async () => release(json(200, { jobs: [job(1, 'Applied Job', applied)] })));
+		expect(groupOf('Applied Job')).toBe('Recruiter Screen');
+		await act(async () => moveOk(json(200, { id: 1, history: [] })));
+	});
+
+	it('two jobs moved at once each land, and one failing leaves the other moved', async () => {
+		const server = heldMoves([job(1, 'First Job', applied), job(2, 'Second Job', applied)]);
+		mount();
+		await chooseStatus('First Job', 'Recruiter Screen');
+		await chooseStatus('Second Job', 'Recruiter Screen');
+		expect(groupOf('First Job')).toBe('Recruiter Screen');
+		expect(groupOf('Second Job')).toBe('Recruiter Screen');
+		await server.answer(2, false);
+		await waitFor(() => expect(groupOf('Second Job')).toBe('Applied'));
+		expect(groupOf('First Job')).toBe('Recruiter Screen');
+		await server.answer(1, true);
+		await waitFor(() =>
+			expect(screen.getByRole('button', { name: 'Change status for First Job' })).toBeEnabled(),
+		);
+		expect(groupOf('First Job')).toBe('Recruiter Screen');
+		expect(groupOf('Second Job')).toBe('Applied');
+	});
+
+	it('Rejected moves only after Mark rejected', async () => {
+		const server = heldMoves([job(1, 'Applied Job', applied)]);
+		mount();
+		await userEvent.click(closedSwitch());
+		await chooseStatus('Applied Job', 'Rejected');
+		await screen.findByText('Mark as rejected?');
+		expect(groupOf('Applied Job')).toBe('Applied');
+		await userEvent.click(screen.getByRole('button', { name: 'Mark rejected' }));
+		// The Rejected group starts collapsed: the row has left Applied.
+		await waitFor(() => expect(screen.queryByText('Applied Job')).toBeNull());
+		expect(screen.getByRole('button', { name: /^Rejected/ })).toHaveTextContent('Rejected1');
+		await server.answer(1, true);
 	});
 });

@@ -67,6 +67,8 @@ import {
 } from '../lib/chips';
 
 const QUIET_AFTER_DAYS = 7;
+/** Moves that wait for the server's answer before the row moves (see setStatus). */
+const WAITS = new Set(['applied', 'offer', 'accepted']);
 
 type Scope = 'active' | 'all';
 const FILTER_KEY = 'pipeline';
@@ -149,12 +151,15 @@ const JobRowItem = memo(function JobRowItem({
 	moment,
 	onMomentDone,
 	pending,
+	saving,
 	belowFold,
 }: {
 	job: JobListItem;
 	statuses: StatusRow[];
 	selected: boolean;
 	pending: boolean;
+	/** Shown in its new status while the move saves. */
+	saving: boolean;
 	/** Past the first screenful of rows: the browser may skip drawing it until it scrolls near. */
 	belowFold: boolean;
 	onSelect: (id: number) => void;
@@ -171,6 +176,7 @@ const JobRowItem = memo(function JobRowItem({
 			onSelect={onSelect}
 			onChoose={onChoose}
 			pending={pending}
+			saving={saving}
 			// Until the badge step the status still reads the one it left.
 			shown={moment && !offer ? { ...job, statusId: moment.from.id, status: moment.from } : job}
 			tone={moment ? (offer ? 'border-ok text-ok' : '') : undefined}
@@ -202,6 +208,7 @@ function JobRow({
 	tone,
 	flag,
 	pending,
+	saving,
 	onSelect,
 	onChoose,
 }: {
@@ -215,6 +222,8 @@ function JobRow({
 	flag?: ReactNode;
 	/** A status move is in flight. */
 	pending: boolean;
+	/** A move shown early is saving. */
+	saving: boolean;
 	onSelect: (id: number) => void;
 	onChoose: (job: JobListItem, status: StatusRow) => void;
 }) {
@@ -247,6 +256,7 @@ function JobRow({
 					className={tone}
 					icon={flag}
 					pending={pending}
+					saving={saving}
 					onChoose={(s) => onChoose(job, s)}
 				/>
 			</span>
@@ -257,6 +267,25 @@ function JobRow({
 export function Pipeline() {
 	const { jobs, statuses, timeZone, closedQuiet, error, loaded, refresh, retry } = useJobs();
 	const quietSettings = useMemo(() => ({ closedQuiet, timeZone }), [closedQuiet, timeZone]);
+	// Moves shown before the server has answered: the job sits in its new group meanwhile.
+	const [placed, setPlaced] = useState<ReadonlyMap<number, StatusRow>>(new Map());
+	const place = (id: number, status: StatusRow | null) =>
+		setPlaced((p) => {
+			const next = new Map(p);
+			if (status) next.set(id, status);
+			else next.delete(id);
+			return next;
+		});
+	const shownJobs = useMemo(
+		() =>
+			placed.size === 0
+				? jobs
+				: jobs.map((j) => {
+						const to = placed.get(j.id);
+						return to ? { ...j, statusId: to.id, status: to } : j;
+					}),
+		[jobs, placed],
+	);
 	// Jobs whose status move is in flight: their status button waits.
 	const [moving, setMoving] = useState<ReadonlySet<number>>(new Set());
 	const busy = (id: number, on: boolean) =>
@@ -336,15 +365,21 @@ export function Pipeline() {
 	async function setStatus(job: JobListItem, status: StatusRow) {
 		setActionError('');
 		busy(job.id, true);
+		// Most moves show at once. Applied may need its dialog, and Offer and Accepted play their
+		// moments from the status the job left, so those wait for the server.
+		const early = !WAITS.has(status.role ?? '');
+		if (early) place(job.id, status);
 		let moved: JobDetail | null = null;
 		try {
 			moved = await api.send<JobDetail>('POST', `/api/jobs/${job.id}/status`, {
 				statusId: status.id,
 			});
 		} catch {
+			if (early) place(job.id, null);
 			setActionError(`Couldn't move ${job.title}. Try again.`);
 		}
 		await refresh();
+		if (early) place(job.id, null);
 		busy(job.id, false);
 		if (moved && status.role === 'offer') offerMoment(job, moved);
 		// Landfall (spec §4.4): it speaks and plays once per job itself.
@@ -387,7 +422,7 @@ export function Pipeline() {
 	}
 
 	// A job saved while already on this page isn't in the list yet: fetch once for it.
-	const selectedJob = jobs.find((j) => j.id === selectedJobId);
+	const selectedJob = shownJobs.find((j) => j.id === selectedJobId);
 	const missing = loaded && selectedJobId !== null && !selectedJob;
 	// biome-ignore lint/correctness/useExhaustiveDependencies: a different missing job must refetch too
 	useEffect(() => {
@@ -480,7 +515,7 @@ export function Pipeline() {
 	// The matching jobs by status, in one pass over the list.
 	const matching = useMemo(() => {
 		const byStatus = new Map<number, JobListItem[]>();
-		for (const j of jobs) {
+		for (const j of shownJobs) {
 			if (scope !== 'all' && j.status.isEnd && !named.has(String(j.statusId))) continue;
 			if (!rowMatches(j, KINDS, chips)) continue;
 			const fields = [
@@ -497,7 +532,7 @@ export function Pipeline() {
 			else byStatus.set(j.statusId, [j]);
 		}
 		return byStatus;
-	}, [jobs, chips, query, scope, named]);
+	}, [shownJobs, chips, query, scope, named]);
 	const groups = visible
 		.map((s) => ({ s, group: matching.get(s.id) ?? [] }))
 		.filter(({ s, group }) =>
@@ -512,7 +547,7 @@ export function Pipeline() {
 		if (isOpen(s)) rows += group.length;
 	}
 	// Jobs in end statuses (Rejected, Withdrawn, Accepted…) that show only with Show closed on.
-	const closed = jobs.filter((j) => j.status.isEnd && !j.status.hidden).length;
+	const closed = shownJobs.filter((j) => j.status.isEnd && !j.status.hidden).length;
 	// Expand all / Collapse all act on the groups on screen, not end groups hidden under Active.
 	const onScreen = groups.map((g) => g.s);
 	const setAll = (expanded: boolean) => {
@@ -542,7 +577,8 @@ export function Pipeline() {
 				statuses={statuses}
 				className={tone}
 				icon={flag}
-				pending={moving.has(job.id)}
+				pending={moving.has(job.id) && !placed.has(job.id)}
+				saving={placed.has(job.id)}
 				onChoose={(s) => choose(job, s)}
 			/>
 		);
@@ -695,7 +731,8 @@ export function Pipeline() {
 															onChoose={onChooseRow}
 															moment={moment?.jobId === j.id ? moment : undefined}
 															onMomentDone={onRowMomentDone}
-															pending={moving.has(j.id)}
+															pending={moving.has(j.id) && !placed.has(j.id)}
+															saving={placed.has(j.id)}
 															belowFold={(rowsAbove.get(s.id) ?? 0) + i >= FOLD_ROWS}
 														/>
 													))}

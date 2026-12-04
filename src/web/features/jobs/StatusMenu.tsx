@@ -17,6 +17,7 @@ export function StatusMenu({
 	className,
 	icon,
 	pending = false,
+	saving = false,
 }: {
 	job: JobListItem;
 	statuses: StatusRow[];
@@ -27,6 +28,8 @@ export function StatusMenu({
 	icon?: ReactNode;
 	/** A move is in flight: the button is disabled and says so. */
 	pending?: boolean;
+	/** A move shown early is saving: the button is disabled but keeps its (new) label. */
+	saving?: boolean;
 }) {
 	return (
 		<DropdownMenu>
@@ -35,8 +38,8 @@ export function StatusMenu({
 					variant="outline"
 					className={`h-11 shrink-0 transition-colors duration-200 ease-out md:h-9 ${className ?? ''}`}
 					aria-label={`Change status for ${job.title}`}
-					disabled={pending}
-					aria-busy={pending || undefined}
+					disabled={pending || saving}
+					aria-busy={pending || saving || undefined}
 				>
 					{pending ? (
 						<WorkingLabel>Moving…</WorkingLabel>
