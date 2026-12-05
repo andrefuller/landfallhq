@@ -24,6 +24,7 @@ import {
 	DialogHeader,
 	DialogTitle,
 } from '@/components/ui/dialog';
+import { SHEET_OUT_MS } from '@/components/ui/sheet';
 import { ApiError, api } from '@/lib/api';
 import { useDol } from '@/lib/dol';
 import { emailTypo } from '@/lib/email-typo';
@@ -124,6 +125,15 @@ export function Contacts() {
 	// Links (the thread paste flow) may name a contact: /contacts?contact=3, as Pipeline's ?job=.
 	const [params, setParams] = useSearchParams();
 	const openId = Number(params.get('contact')) || null;
+	// The panel on screen: the open contact's, kept for its slide out once it closes.
+	const [panelId, setPanelId] = useState(openId);
+	if (openId !== null && openId !== panelId) setPanelId(openId);
+	useEffect(() => {
+		if (openId !== null || panelId === null) return;
+		// A little longer than the slide, so letting go of it never cuts its last frame.
+		const t = setTimeout(() => setPanelId(null), SHEET_OUT_MS + 100);
+		return () => clearTimeout(t);
+	}, [openId, panelId]);
 	const location = useLocation();
 	const navigate = useNavigate();
 	/**
@@ -332,15 +342,16 @@ export function Contacts() {
 					}}
 				/>
 			)}
-			{openId !== null && (
+			{panelId !== null && (
 				<ContactPanel
 					// A fresh panel per contact: after a merge, the kept one opens with clean dialogs.
-					key={openId}
-					contactId={openId}
+					key={panelId}
+					contactId={panelId}
+					open={openId === panelId}
 					timeZone={timeZone}
 					onClose={closePanel}
 					onChanged={() => {
-						touched.current.add(openId);
+						touched.current.add(panelId);
 						void refresh();
 					}}
 					onOpen={setOpenId}

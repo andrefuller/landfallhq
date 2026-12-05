@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter, useLocation, useNavigate } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ContactDetail, ContactListItem } from '../../shared/api';
+import { SHEET_OUT_MS } from '../components/ui/sheet';
 import { mockRoutes } from '../test-api';
 import { Contacts } from './Contacts';
 
@@ -79,8 +80,29 @@ function viewTransitionsAvailable() {
 	return start;
 }
 
+/**
+ * jsdom runs no CSS animations, so Radix would remove a closing panel at once. Report one, as a
+ * browser would: an entrance while the panel is open, an exit once it is closed.
+ */
+function reportAnimations() {
+	const real = window.getComputedStyle;
+	vi.spyOn(window, 'getComputedStyle').mockImplementation((el, pseudo) => {
+		const style = real(el, pseudo);
+		if (!(el instanceof HTMLElement) || el.getAttribute('role') !== 'dialog') return style;
+		// Radix keeps the style it read at mount and reads it again later: answer live, like a browser.
+		return new Proxy(style, {
+			get: (t, p) => {
+				if (p === 'animationName') return el.dataset.state === 'closed' ? 'exit' : 'enter';
+				const v = Reflect.get(t, p);
+				return typeof v === 'function' ? v.bind(t) : v;
+			},
+		});
+	});
+}
+
 afterEach(() => {
 	delete (document as { startViewTransition?: unknown }).startViewTransition;
+	vi.restoreAllMocks();
 });
 
 describe("a contact's panel", () => {
@@ -98,6 +120,51 @@ describe("a contact's panel", () => {
 		await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
 		expect(start).not.toHaveBeenCalled();
 		await waitFor(() => expect(screen.getByRole('button', { name: /Pat Lee/ })).toHaveFocus());
+	});
+
+	it('slides out when it closes, instead of vanishing', async () => {
+		reportAnimations();
+		setup(['/', '/contacts']);
+		await userEvent.click(await screen.findByRole('button', { name: /Pat Lee/ }));
+		const panel = await screen.findByRole('dialog');
+		await userEvent.keyboard('{Escape}');
+		await waitFor(() => expect(at()).toBe('/contacts'));
+		// Still there, closed and sliding out to the right, with focus already back on the row.
+		expect(panel).toBeInTheDocument();
+		expect(panel).toHaveAttribute('data-state', 'closed');
+		expect(panel).toHaveClass('data-[state=closed]:slide-out-to-right');
+		// (The dialog still hides the page from assistive tech until it has gone.)
+		expect(screen.getByRole('button', { name: /Pat Lee/, hidden: true })).toHaveFocus();
+		// Once the slide ends it goes, and focus stays on the row.
+		fireEvent.animationEnd(panel, { animationName: 'exit' });
+		await waitFor(() => expect(panel).not.toBeInTheDocument());
+		expect(screen.getByRole('button', { name: /Pat Lee/ })).toHaveFocus();
+	});
+
+	it('a panel opened from a link also slides out, leaving focus on the row', async () => {
+		reportAnimations();
+		setup(['/', '/contacts?contact=1']);
+		const panel = await screen.findByRole('dialog');
+		await userEvent.keyboard('{Escape}');
+		await waitFor(() => expect(at()).toBe('/contacts'));
+		expect(panel).toHaveAttribute('data-state', 'closed');
+		fireEvent.animationEnd(panel, { animationName: 'exit' });
+		await waitFor(() => expect(panel).not.toBeInTheDocument());
+		// Once it has gone, focus is still on the row (nothing had it before the panel opened).
+		expect(screen.getByRole('button', { name: /Pat Lee/ })).toHaveFocus();
+	});
+
+	it('lets go of a closed panel shortly after its slide, even if the slide never reports its end', async () => {
+		setup(['/', '/contacts']);
+		await userEvent.click(await screen.findByRole('button', { name: /Pat Lee/ }));
+		await screen.findByRole('dialog');
+		await userEvent.keyboard('{Escape}');
+		await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull(), {
+			timeout: SHEET_OUT_MS + 500,
+		});
+		// Reopening right after works, with a fresh panel.
+		await userEvent.click(screen.getByRole('button', { name: /Pat Lee/ }));
+		expect(await screen.findByRole('dialog')).toHaveAttribute('data-state', 'open');
 	});
 
 	it("the browser's Back closes the panel, and focus goes back to the row", async () => {
