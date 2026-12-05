@@ -145,8 +145,8 @@
 	}
 }
 
-/* Opening a job: its Pipeline row grows into the job's page, and ← Pipeline or Back shrinks it
-   back (useJobMorph). The box grows; its contents stay at their own size, pinned top-left and
+/* Opening a job or a contact: the list row grows into the job's page or the contact's panel, and
+   closing (← Pipeline, Back, or closing the panel) shrinks it back (useRowMorph). The box grows; its contents stay at their own size, pinned top-left and
    clipped to the box as it grows, so text never stretches. 350 ms on a long, soft ease-out: quick
    to start, settling gently. The row and the page cross-fade over the same time, so neither
    blinks; the list behind them fades on the same curve. With Reduce Motion on, no transition
@@ -154,6 +154,9 @@
 ::view-transition-group(job-page),
 ::view-transition-old(job-page),
 ::view-transition-new(job-page),
+::view-transition-group(contact-panel),
+::view-transition-old(contact-panel),
+::view-transition-new(contact-panel),
 ::view-transition-group(root),
 ::view-transition-old(root),
 ::view-transition-new(root) {
@@ -161,7 +164,9 @@
 	animation-timing-function: cubic-bezier(0.2, 0, 0, 1);
 }
 ::view-transition-old(job-page),
-::view-transition-new(job-page) {
+::view-transition-new(job-page),
+::view-transition-old(contact-panel),
+::view-transition-new(contact-panel) {
 	height: 100%;
 	object-fit: none;
 	object-position: left top;

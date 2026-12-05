@@ -29,8 +29,9 @@ import { useDol } from '@/lib/dol';
 import { emailTypo } from '@/lib/email-typo';
 import { pulseClass, usePulses } from '@/lib/fold';
 import { getSettings } from '@/lib/settings';
+import { type RowMorph, useRowMorph } from '@/lib/useRowMorph';
 import type { ContactListItem } from '../../shared/api';
-import { ContactPanel } from '../features/contacts/ContactPanel';
+import { CONTACT_MORPH, ContactPanel } from '../features/contacts/ContactPanel';
 import { ROLE_LABELS } from '../features/jobs/role-labels';
 import {
 	type Chip,
@@ -71,6 +72,12 @@ const KINDS: KindDef<ContactListItem>[] = [
 	},
 ];
 
+const contactMorph: RowMorph = {
+	name: CONTACT_MORPH,
+	row: (id) => document.querySelector<HTMLElement>(`li[data-contact-id="${id}"]`),
+	// The panel is a dialog: it takes focus itself.
+};
+
 // Memoized, so typing in the search re-renders only the rows that come or go.
 const ContactRow = memo(function ContactRow({
 	contact: c,
@@ -87,6 +94,7 @@ const ContactRow = memo(function ContactRow({
 }) {
 	return (
 		<li
+			data-contact-id={c.id}
 			data-pulse={pulsing ? 'ok' : undefined}
 			className={`border-b border-border last:border-b-0 ${belowFold ? 'below-fold' : ''} ${pulsing ? pulseClass : ''}`}
 		>
@@ -122,7 +130,9 @@ export function Contacts() {
 	const [timeZone, setTimeZone] = useState('America/New_York');
 	// Links (the thread paste flow) may name a contact: /contacts?contact=3, as Pipeline's ?job=.
 	const [params, setParams] = useSearchParams();
-	const openId = Number(params.get('contact')) || null;
+	// The contact on screen; opening one grows their row into the panel, and closing shrinks it back.
+	const morph = useRowMorph(Number(params.get('contact')) || null, contactMorph);
+	const openId = morph.shown;
 	const setOpenId = (id: number | null) =>
 		setParams(
 			(p) => {
@@ -141,8 +151,12 @@ export function Contacts() {
 	// Contacts added or changed in the panel: each flashes in the list as its panel closes.
 	const touched = useRef(new Set<number>());
 	const closePanel = () => {
-		if (openId !== null && touched.current.delete(openId)) pulse(openId);
-		setOpenId(null);
+		if (openId === null) return;
+		const id = openId;
+		morph.close(id, () => {
+			if (touched.current.delete(id)) pulse(id);
+			setOpenId(null);
+		});
 	};
 	const [remembered] = useState(() => loadChips(FILTER_KEY));
 	const [chips, setChips] = useState<Chip[]>(remembered.chips);
@@ -213,10 +227,11 @@ export function Contacts() {
 		return { shown, closedCount };
 	}, [all, chips, query, showClosed]);
 
-	// The rows get a callback that never changes, which calls this render's setOpenId, so memo holds.
-	const openRef = useRef(setOpenId);
+	// The rows get a callback that never changes, which calls this render's opener, so memo holds.
+	const growRow = (id: number) => morph.open(id, () => setOpenId(id));
+	const openRef = useRef(growRow);
 	useLayoutEffect(() => {
-		openRef.current = setOpenId;
+		openRef.current = growRow;
 	});
 	const onOpenRow = useCallback((id: number) => openRef.current(id), []);
 
@@ -316,6 +331,7 @@ export function Contacts() {
 					contactId={openId}
 					timeZone={timeZone}
 					onClose={closePanel}
+					grown={morph.morphs}
 					onChanged={() => {
 						touched.current.add(openId);
 						void refresh();
