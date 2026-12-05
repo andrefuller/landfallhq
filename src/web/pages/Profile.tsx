@@ -4,6 +4,7 @@ import { Link } from 'react-router';
 import { ActionMenu } from '@/components/action-menu';
 import { LoadError, Loading } from '@/components/load-error';
 import { SectionCard } from '@/components/section-card';
+import { TitleRow } from '@/components/title-row';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import { api } from '@/lib/api';
@@ -280,9 +281,8 @@ export function Profile() {
 	const summaries = [...of('summary'), ...of('headline')];
 
 	return (
-		<section className="mx-auto max-w-3xl">
-			<div className="flex items-center justify-between gap-g13">
-				<h1 className="text-heading font-semibold">Profile</h1>
+		<section className="mx-auto max-w-6xl">
+			<TitleRow title="Profile">
 				{(facts || loadFailed) && (
 					<div className="flex items-center gap-g8">
 						{hiddenKinds.length > 0 && (
@@ -303,7 +303,7 @@ export function Profile() {
 						{importMenu()}
 					</div>
 				)}
-			</div>
+			</TitleRow>
 			{inputs}
 			{loadFailed && (
 				<div className="mt-g13">
