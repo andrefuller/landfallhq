@@ -9,7 +9,7 @@ import {
 	useRef,
 	useState,
 } from 'react';
-import { useSearchParams } from 'react-router';
+import { useLocation, useNavigate, useSearchParams } from 'react-router';
 import { CompanyLogo } from '@/components/CompanyLogo';
 import { ChipSearch } from '@/components/chip-search';
 import { Field, shortDate } from '@/components/form';
@@ -133,7 +133,13 @@ export function Contacts() {
 	// The contact on screen; opening one grows their row into the panel, and closing shrinks it back.
 	const morph = useRowMorph(Number(params.get('contact')) || null, contactMorph);
 	const openId = morph.shown;
-	const setOpenId = (id: number | null) =>
+	const location = useLocation();
+	const navigate = useNavigate();
+	/**
+	 * Shows a contact's panel (or none). Opening one from the list (`push`) adds a history entry, so
+	 * the browser's Back closes the panel; swapping one for another (after a merge) doesn't.
+	 */
+	const setOpenId = (id: number | null, push = false) =>
 		setParams(
 			(p) => {
 				const next = new URLSearchParams(p);
@@ -144,20 +150,28 @@ export function Contacts() {
 				} else next.set('contact', String(id));
 				return next;
 			},
-			{ replace: true },
+			push ? { state: { fromList: true } } : { replace: true },
 		);
 	const [adding, setAdding] = useState(false);
 	const { pulsing, pulse } = usePulses<number>();
 	// Contacts added or changed in the panel: each flashes in the list as its panel closes.
 	const touched = useRef(new Set<number>());
+	// Closing a panel opened from the list steps back to the list's entry, as Back would; one opened
+	// from a link (/contacts?contact=3) swaps itself for the list instead.
 	const closePanel = () => {
 		if (openId === null) return;
-		const id = openId;
-		morph.close(id, () => {
-			if (touched.current.delete(id)) pulse(id);
-			setOpenId(null);
+		morph.close(openId, () => {
+			if ((location.state as { fromList?: boolean } | null)?.fromList) navigate(-1);
+			else setOpenId(null);
 		});
 	};
+	// However the panel closed (its own close, or the browser's Back), a contact changed in it flashes.
+	const wasOpen = useRef(openId);
+	useEffect(() => {
+		const was = wasOpen.current;
+		wasOpen.current = openId;
+		if (was !== null && was !== openId && touched.current.delete(was)) pulse(was);
+	}, [openId, pulse]);
 	const [remembered] = useState(() => loadChips(FILTER_KEY));
 	const [chips, setChips] = useState<Chip[]>(remembered.chips);
 	const [showClosed, setShowClosed] = useState(remembered.saved.closed === true);
@@ -228,7 +242,7 @@ export function Contacts() {
 	}, [all, chips, query, showClosed]);
 
 	// The rows get a callback that never changes, which calls this render's opener, so memo holds.
-	const growRow = (id: number) => morph.open(id, () => setOpenId(id));
+	const growRow = (id: number) => morph.open(id, () => setOpenId(id, true));
 	const openRef = useRef(growRow);
 	useLayoutEffect(() => {
 		openRef.current = growRow;
@@ -269,7 +283,7 @@ export function Contacts() {
 					onTextChange={setText}
 					onPick={(s) => {
 						if (s.kind !== 'person') return false;
-						setOpenId(Number(s.value));
+						setOpenId(Number(s.value), true);
 						return true;
 					}}
 					count={
@@ -319,7 +333,7 @@ export function Contacts() {
 					onSaved={(id) => {
 						touched.current.add(id);
 						setAdding(false);
-						setOpenId(id);
+						setOpenId(id, true);
 						void refresh();
 					}}
 				/>

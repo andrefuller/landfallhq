@@ -1,6 +1,6 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter } from 'react-router';
+import { MemoryRouter, useLocation, useNavigate } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ContactDetail, ContactListItem } from '../../shared/api';
 import { CONTACT_MORPH } from '../features/contacts/ContactPanel';
@@ -32,7 +32,21 @@ const person = (id: number, name: string): ContactListItem => ({
 const pat = person(1, 'Pat Lee');
 const sam = person(2, 'Sam Roe');
 
-function setup() {
+/** The browser's Back and Forward, and where it is. */
+function History() {
+	const navigate = useNavigate();
+	const l = useLocation();
+	return (
+		<>
+			<button type="button" onClick={() => navigate(-1)}>
+				Browser back
+			</button>
+			<output data-testid="at">{l.pathname + l.search}</output>
+		</>
+	);
+}
+
+function setup(entries = ['/contacts']) {
 	const detail = ({ lastInteractionDate: _, ...rest }: ContactListItem): ContactDetail => ({
 		...rest,
 		interactions: [],
@@ -44,11 +58,13 @@ function setup() {
 		'GET /api/settings': () => ({ dol: { timeZone: 'America/New_York' } }),
 	});
 	render(
-		<MemoryRouter>
+		<MemoryRouter initialEntries={entries} initialIndex={entries.length - 1}>
 			<Contacts />
+			<History />
 		</MemoryRouter>,
 	);
 }
+const at = () => screen.getByTestId('at').textContent;
 
 /** What carries the shared name: `li#1` for contact 1's row, `dialog` for the open panel. */
 const morphing = () =>
@@ -120,5 +136,67 @@ describe("growing a contact's row into their panel", () => {
 		await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
 		await waitFor(() => expect(screen.getByRole('button', { name: /Pat Lee/ })).toHaveFocus());
 		expect(morphing()).toEqual([]);
+	});
+
+	it("the browser's Back closes the panel and shrinks it back into the row", async () => {
+		const { start, seen } = fakeViewTransitions();
+		setup(['/', '/contacts']);
+		await userEvent.click(await screen.findByRole('button', { name: /Pat Lee/ }));
+		await screen.findByRole('dialog');
+		expect(at()).toBe('/contacts?contact=1');
+
+		// The browser's own button: outside the page, so the open dialog doesn't block it.
+		fireEvent.click(screen.getByRole('button', { name: 'Browser back', hidden: true }));
+		await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+		expect(at()).toBe('/contacts');
+		expect(start).toHaveBeenCalledTimes(2);
+		// The panel was still up when the browser captured the old view; the row has the name after.
+		await waitFor(() => expect(seen[1]).toEqual({ old: ['dialog'], new: ['li#1'] }));
+		await waitFor(() => expect(morphing()).toEqual([]));
+		expect(screen.getByRole('button', { name: /Pat Lee/ })).toHaveFocus();
+	});
+
+	it('closing the panel steps back to the list, so Back then leaves Contacts', async () => {
+		setup(['/', '/contacts']);
+		await userEvent.click(await screen.findByRole('button', { name: /Pat Lee/ }));
+		await screen.findByRole('dialog');
+		await userEvent.keyboard('{Escape}');
+		await waitFor(() => expect(at()).toBe('/contacts'));
+		await userEvent.click(screen.getByRole('button', { name: 'Browser back' }));
+		await waitFor(() => expect(at()).toBe('/'));
+	});
+
+	it('switching tabs in the panel keeps Back closing it', async () => {
+		setup(['/', '/contacts']);
+		await userEvent.click(await screen.findByRole('button', { name: /Pat Lee/ }));
+		const panel = await screen.findByRole('dialog');
+		await userEvent.click(within(panel).getByRole('tab', { name: 'Notes' }));
+		expect(at()).toBe('/contacts?contact=1&tab=notes');
+		await userEvent.keyboard('{Escape}');
+		await waitFor(() => expect(at()).toBe('/contacts'));
+		await userEvent.click(screen.getByRole('button', { name: 'Browser back' }));
+		await waitFor(() => expect(at()).toBe('/'));
+	});
+
+	it('Back with Reduce Motion on closes the panel at once, with no transition', async () => {
+		motion.still = true;
+		const { start } = fakeViewTransitions();
+		setup(['/', '/contacts']);
+		await userEvent.click(await screen.findByRole('button', { name: /Pat Lee/ }));
+		await screen.findByRole('dialog');
+		// The browser's own button: outside the page, so the open dialog doesn't block it.
+		fireEvent.click(screen.getByRole('button', { name: 'Browser back', hidden: true }));
+		await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+		expect(at()).toBe('/contacts');
+		expect(start).not.toHaveBeenCalled();
+	});
+
+	it('a panel opened from a link swaps itself for the list when closed', async () => {
+		setup(['/', '/contacts?contact=1']);
+		await screen.findByRole('dialog');
+		await userEvent.keyboard('{Escape}');
+		await waitFor(() => expect(at()).toBe('/contacts'));
+		await userEvent.click(screen.getByRole('button', { name: 'Browser back' }));
+		await waitFor(() => expect(at()).toBe('/'));
 	});
 });
