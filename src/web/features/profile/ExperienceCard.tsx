@@ -193,7 +193,10 @@ export function ExperienceCard({
 							</div>
 							<RowActions name={factLabel(role)} compact actions={editDelete(role, handlers)} />
 						</div>
-						<ul aria-label={`Bullets under ${factLabel(role)}`} className="pb-g8 pl-g34">
+						<ul
+							aria-label={`Bullets under ${factLabel(role)}`}
+							className="divide-y divide-border/50 pb-g8 pl-g34"
+						>
 							{facts
 								.filter((b) => b.kind === 'bullet' && b.parentId === role.id)
 								.map((b) => (
@@ -201,7 +204,8 @@ export function ExperienceCard({
 										key={b.id}
 										id={b.id}
 										as="li"
-										className="group flex items-center gap-g8 py-g5 pr-g21"
+										// A margin, not padding, so the divider stops where the text does.
+										className="group mr-g21 flex items-center gap-g8 py-g5"
 									>
 										<span className="min-w-0 flex-1 text-body">{b.text}</span>
 										{dot(b)}
