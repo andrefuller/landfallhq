@@ -111,10 +111,11 @@ async function openTab(name: string) {
 }
 
 describe('JobPanel', () => {
-	it('the Job details card offers Update from text or PDF', async () => {
+	it('the From a message card offers Update from text or PDF and Paste a thread', async () => {
 		setup();
-		const card = await screen.findByRole('region', { name: 'Job details' });
+		const card = await screen.findByRole('region', { name: 'From a message' });
 		expect(screen.getByRole('complementary', { name: 'Actions' }).contains(card)).toBe(true);
+		expect(within(card).getByRole('button', { name: 'Paste a thread' })).toBeInTheDocument();
 		await userEvent.click(within(card).getByRole('button', { name: 'Update from text or PDF' }));
 		expect(await screen.findByRole('dialog', { name: 'Update Staff Engineer' })).toBeTruthy();
 	});
@@ -134,7 +135,7 @@ describe('JobPanel', () => {
 			},
 		});
 		expect(await screen.findByLabelText('Title')).toHaveValue('Staff Engineer');
-		const card = await screen.findByRole('region', { name: 'Job details' });
+		const card = await screen.findByRole('region', { name: 'From a message' });
 		await userEvent.click(within(card).getByRole('button', { name: 'Update from text or PDF' }));
 		await userEvent.type(
 			await screen.findByRole('textbox', { name: "Paste the recruiter's message" }),

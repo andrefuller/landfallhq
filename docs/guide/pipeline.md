@@ -2,7 +2,7 @@
 
 # Pipeline, jobs and contacts
 
-The pipeline is the list of every job you track, grouped by status. Each job opens as its own page. On the left are the job's emails waiting for your OK (**From your email**), above its tabs: Overview, People, Activity, Interviews and Tasks. On the right is what to do next: status, **Tailor**, **Paste a thread** and **Log a call or email**. On a narrower screen the two stack, the job first, and the status moves up under the job title. **← Pipeline** goes back to the list.
+The pipeline is the list of every job you track, grouped by status. Each job opens as its own page. On the left are the job's emails waiting for your OK (**From your email**), above its tabs: Overview, People, Activity, Interviews and Tasks. On the right is what to do next: status, **Tailor**, and the **From a message** card with **Update from text or PDF** and **Paste a thread**. To log a call or email yourself, use the **Activity** tab. On a narrower screen the two stack, the job first, and the status moves up under the job title. **← Pipeline** goes back to the list.
 
 - Jobs are sorted by last real contact, most recent first: the latest logged call, email, message or meeting (not a note), the application date, or an interview that has happened. With none, the job counts from the day it was added. Today's quiet list uses the same rule.
 - Jobs in end statuses (Rejected, Withdrawn, Ghosted, Accepted) are hidden until you turn on **Show closed (n)**.
@@ -41,7 +41,7 @@ The pipeline is the list of every job you track, grouped by status. Each job ope
 <details>
 <summary><b>Update a job from a message or PDF</b></summary>
 
-- On the job page, the **Job details** card in the Actions column has **Update from text or PDF**. Paste a recruiter's message, or **Choose a PDF** (up to 10 MB), then **Read it**.
+- On the job page, the **From a message** card in the Actions column has **Update from text or PDF**. Paste a recruiter's message, or **Choose a PDF** (up to 10 MB), then **Read it**.
 - The review lists each change as old → new, all ticked: Title, Location, Work mode, How to apply and Salary range. Untick anything, then **Save n changes**.
 - Must-haves and nice-to-haves only gain new items ("+ …"); nothing you have is removed.
 - An empty description is filled in. Otherwise the recruiter's details are added under a dated heading such as "From the recruiter (Nov 23):" and never replace what is there.

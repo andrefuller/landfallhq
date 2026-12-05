@@ -140,7 +140,7 @@ export function People({ job, onChange }: { job: JobDetail; onChange: () => Prom
 			{all !== null && available.length === 0 && (
 				<p className="text-body text-muted-foreground">
 					Add people on the{' '}
-					<Link to="/contacts" className="underline">
+					<Link to="/contacts" className="inline-flex min-h-11 items-center underline md:min-h-0">
 						Contacts page
 					</Link>{' '}
 					to link them here.

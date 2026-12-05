@@ -261,15 +261,18 @@ export function TaskList({
 									/>
 								) : (
 									<div className="flex min-h-11 items-center gap-g13 md:min-h-9">
-										<input
-											type="checkbox"
-											className="size-4 accent-primary"
-											aria-label={`Done: ${t.title}`}
-											checked={done}
-											// Leaving: out of reach (inert does it in browsers, this in tests too).
-											disabled={out}
-											onChange={(e) => void tick(t, e.target.checked)}
-										/>
+										{/* A 44px target around the small box, as on Today. */}
+										<label className="-ml-2 flex size-11 shrink-0 cursor-pointer items-center justify-center md:size-9">
+											<input
+												type="checkbox"
+												className="size-4 accent-primary"
+												aria-label={`Done: ${t.title}`}
+												checked={done}
+												// Leaving: out of reach (inert does it in browsers, this in tests too).
+												disabled={out}
+												onChange={(e) => void tick(t, e.target.checked)}
+											/>
+										</label>
 										<span
 											className={`flex-1 text-body ${done ? 'text-muted-foreground line-through' : ''}`}
 										>
