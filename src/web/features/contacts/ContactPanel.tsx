@@ -39,9 +39,6 @@ const CONTACT_FIELDS = [
 const TABS = ['overview', 'activity', 'notes', 'tasks'] as const;
 type Tab = (typeof TABS)[number];
 
-/** The name a contact's row and their panel share while one grows into the other. */
-export const CONTACT_MORPH = 'contact-panel';
-
 /** Slide-over for one contact: Overview, Activity, Notes and Tasks. */
 export function ContactPanel({
 	contactId,
@@ -49,7 +46,6 @@ export function ContactPanel({
 	onClose,
 	onChanged,
 	onOpen,
-	grown = false,
 }: {
 	contactId: number;
 	timeZone: string;
@@ -57,8 +53,6 @@ export function ContactPanel({
 	onChanged: () => void;
 	/** Opens another contact: the one kept after a merge. */
 	onOpen?: (id: number) => void;
-	/** It grows out of its list row (useRowMorph), so it skips its own slide in. */
-	grown?: boolean;
 }) {
 	const [contact, setContact] = useState<ContactDetail | null>(null);
 	const [error, setError] = useState(false);
@@ -117,11 +111,7 @@ export function ContactPanel({
 
 	return (
 		<Sheet open onOpenChange={(open) => !open && onClose()}>
-			<SheetContent
-				className="w-full gap-0 overflow-y-auto sm:max-w-xl"
-				// Shares its name with the contact's row, which grows into it.
-				style={{ viewTransitionName: CONTACT_MORPH, animation: grown ? 'none' : undefined }}
-			>
+			<SheetContent className="w-full gap-0 overflow-y-auto sm:max-w-xl">
 				<SheetHeader>
 					<SheetTitle className="flex items-center gap-g8">
 						{contact && <CompanyLogo name={contact.name} logoUrl={contact.logoUrl} size="md" />}
