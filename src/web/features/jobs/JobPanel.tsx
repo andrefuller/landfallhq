@@ -47,6 +47,7 @@ import { FitPanel } from './FitPanel';
 import { Interviews } from './InterviewsTab';
 import { People } from './PeopleTab';
 import { UpdateJobDialog } from './UpdateJobDialog';
+import { JOB_MORPH } from './useJobMorph';
 
 // Loaded the first time they open it: most visits to a job never tailor it.
 const TailorSheet = lazy(() =>
@@ -221,7 +222,12 @@ export function JobPanel({
 		));
 
 	return (
-		<article aria-labelledby={titleId} className="grid grid-cols-[minmax(0,1fr)] gap-g34">
+		// Shares its name with the job's Pipeline row, which grows into it (useJobMorph).
+		<article
+			aria-labelledby={titleId}
+			style={{ viewTransitionName: JOB_MORPH }}
+			className="grid grid-cols-[minmax(0,1fr)] gap-g34"
+		>
 			<header className="grid gap-g8">
 				<button
 					type="button"
@@ -236,7 +242,12 @@ export function JobPanel({
 						{place.join(' · ')}
 					</p>
 				)}
-				<h1 id={titleId} className="text-heading font-semibold [overflow-wrap:anywhere]">
+				{/* Takes focus when the job opens from its row. */}
+				<h1
+					id={titleId}
+					tabIndex={-1}
+					className="text-heading font-semibold [overflow-wrap:anywhere] focus:outline-none"
+				>
 					{job?.title ?? 'Job'}
 				</h1>
 				{/* Stacked, the Actions column ends a long page: keep the status in reach. */}

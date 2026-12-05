@@ -144,3 +144,25 @@
 		outline-offset: 2px;
 	}
 }
+
+/* Opening a job: its Pipeline row grows into the job's page, and ← Pipeline shrinks it back
+   (useJobMorph). The box grows; its contents stay at their own size, pinned top-left and clipped
+   to the box as it grows, so text never stretches. The row's snapshot fades out quickly. Opening a
+   job is frequent, so it stays at 250 ms, like the app's other small motions. With Reduce Motion
+   on, no transition starts at all. */
+::view-transition-group(job-page) {
+	animation-duration: 250ms;
+	animation-timing-function: ease-out;
+}
+::view-transition-old(job-page),
+::view-transition-new(job-page) {
+	height: 100%;
+	object-fit: none;
+	object-position: left top;
+}
+::view-transition-old(job-page) {
+	animation-duration: 120ms;
+}
+::view-transition-group(root) {
+	animation-duration: 250ms;
+}
