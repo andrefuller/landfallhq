@@ -41,6 +41,9 @@ function History() {
 			<button type="button" onClick={() => navigate(-1)}>
 				Browser back
 			</button>
+			<button type="button" onClick={() => navigate(1)}>
+				Browser forward
+			</button>
 			<output data-testid="at">{l.pathname + l.search}</output>
 		</>
 	);
@@ -176,6 +179,48 @@ describe("growing a contact's row into their panel", () => {
 		await waitFor(() => expect(at()).toBe('/contacts'));
 		await userEvent.click(screen.getByRole('button', { name: 'Browser back' }));
 		await waitFor(() => expect(at()).toBe('/'));
+	});
+
+	it("the browser's Forward reopens the panel, growing it out of the row", async () => {
+		const { start, seen } = fakeViewTransitions();
+		setup(['/', '/contacts']);
+		await userEvent.click(await screen.findByRole('button', { name: /Pat Lee/ }));
+		await screen.findByRole('dialog');
+		fireEvent.click(screen.getByRole('button', { name: 'Browser back', hidden: true }));
+		await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+		// Back to the list's own entry, not out of Contacts.
+		expect(at()).toBe('/contacts');
+		await waitFor(() => expect(morphing()).toEqual([]));
+
+		await userEvent.click(screen.getByRole('button', { name: 'Browser forward' }));
+		const panel = await screen.findByRole('dialog');
+		expect(at()).toBe('/contacts?contact=1');
+		expect(start).toHaveBeenCalledTimes(3);
+		// The list was still up when the browser captured the old view, the row named in it; the
+		// panel has the name after, and the row has given it up.
+		await waitFor(() => expect(seen[2]).toEqual({ old: ['li#1'], new: ['dialog'] }));
+		// It grows out of the row instead of sliding in from the edge.
+		expect(panel.style.animation).toBe('none');
+		// Reopened by Forward, it closes back to the list the same way.
+		await userEvent.keyboard('{Escape}');
+		await waitFor(() => expect(at()).toBe('/contacts'));
+	});
+
+	it('Forward with Reduce Motion on reopens the panel at once, with no transition', async () => {
+		motion.still = true;
+		const { start } = fakeViewTransitions();
+		setup(['/', '/contacts']);
+		await userEvent.click(await screen.findByRole('button', { name: /Pat Lee/ }));
+		await screen.findByRole('dialog');
+		fireEvent.click(screen.getByRole('button', { name: 'Browser back', hidden: true }));
+		await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+		// Back to the list's own entry, not out of Contacts.
+		expect(at()).toBe('/contacts');
+		await userEvent.click(screen.getByRole('button', { name: 'Browser forward' }));
+		const panel = await screen.findByRole('dialog');
+		expect(at()).toBe('/contacts?contact=1');
+		expect(panel.style.animation).toBe('');
+		expect(start).not.toHaveBeenCalled();
 	});
 
 	it('Back with Reduce Motion on closes the panel at once, with no transition', async () => {
