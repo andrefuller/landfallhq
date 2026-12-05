@@ -2,6 +2,41 @@
 
 Versions up to 0.16.1 were developed in a private repository, so their entries have no pull request or commit links.
 
+## [0.17.0](https://github.com/andrefuller/landfallhq/compare/v0.16.3...v0.17.0) (2026-12-05)
+
+
+### Features
+
+* add a faint divider between a role's bullets on Profile ([#29](https://github.com/andrefuller/landfallhq/issues/29)) ([d8d34e4](https://github.com/andrefuller/landfallhq/commit/d8d34e42f3b97a25b30a22deda547b0f6870b3c3))
+* add a Ghosted status and show days quiet on closed jobs ([#16](https://github.com/andrefuller/landfallhq/issues/16)) ([3a5031b](https://github.com/andrefuller/landfallhq/commit/3a5031beb221b71e79cc85f0591b1b492106220b))
+* close the contact panel with the browser's Back ([#37](https://github.com/andrefuller/landfallhq/issues/37)) ([351f43c](https://github.com/andrefuller/landfallhq/commit/351f43c1b9b08a2a6abb6c3c9b13c19b6968630b))
+* give Profile the shared page width and title row ([#28](https://github.com/andrefuller/landfallhq/issues/28)) ([c6d3b25](https://github.com/andrefuller/landfallhq/commit/c6d3b255a50444a5579467d87c8b433e7e5c00f9))
+* give Settings the shared page width and title row ([#27](https://github.com/andrefuller/landfallhq/issues/27)) ([7ee775e](https://github.com/andrefuller/landfallhq/commit/7ee775eabdf51d2f916a3ff054b1305e61c3e52d))
+* give the seven main pages one width and one title row ([#26](https://github.com/andrefuller/landfallhq/issues/26)) ([89a81f6](https://github.com/andrefuller/landfallhq/commit/89a81f6c2684146988a2307c264fa08a4f75f2e5))
+* grow a contact's row into their panel when it opens ([#36](https://github.com/andrefuller/landfallhq/issues/36)) ([26fbc24](https://github.com/andrefuller/landfallhq/commit/26fbc24a7d3b828efc54e5015da1a7c18e9efa66))
+* grow a Pipeline row into its job page when the job opens ([#34](https://github.com/andrefuller/landfallhq/issues/34)) ([b74657d](https://github.com/andrefuller/landfallhq/commit/b74657daf69bf8274430d9a40cb0f018507458a1))
+* make DOL, Analytics and Ask respond at once and confirm saves ([#25](https://github.com/andrefuller/landfallhq/issues/25)) ([1239bd0](https://github.com/andrefuller/landfallhq/commit/1239bd0f291bcecd9c02138fc2be8cdb80d3cb1b))
+* make Offers, Profile and Settings respond at once and confirm saves ([#24](https://github.com/andrefuller/landfallhq/issues/24)) ([caa346c](https://github.com/andrefuller/landfallhq/commit/caa346c8f9b55868ccad4efba708f05af397fac4))
+* make Profile's bullet divider dotted and a little stronger ([#30](https://github.com/andrefuller/landfallhq/issues/30)) ([75c8a31](https://github.com/andrefuller/landfallhq/commit/75c8a319b4d780c9381cccf04a1bcabeffb8b6d9))
+* make Profile's bullet divider stronger and stop it at the On resume pill ([#31](https://github.com/andrefuller/landfallhq/issues/31)) ([167ae85](https://github.com/andrefuller/landfallhq/commit/167ae85505f90b2c98d517517d2ad5525250283e))
+* make Review's matches, outreach and unmatched mail respond at once ([#32](https://github.com/andrefuller/landfallhq/issues/32)) ([0fc1f01](https://github.com/andrefuller/landfallhq/commit/0fc1f01729c838a5469c197babfe916b912d8a58))
+* make the Drafts to send card respond at once and confirm changes ([#20](https://github.com/andrefuller/landfallhq/issues/20)) ([4942d51](https://github.com/andrefuller/landfallhq/commit/4942d5101b9000563858bf13c1bd599e4ff55d95))
+* make the job panel and Contacts respond at once and confirm saves ([#23](https://github.com/andrefuller/landfallhq/issues/23)) ([0acda04](https://github.com/andrefuller/landfallhq/commit/0acda0430b268d3567a7877261515c24801a081a))
+* make the pipeline respond at once and confirm each move ([#17](https://github.com/andrefuller/landfallhq/issues/17)) ([f18f532](https://github.com/andrefuller/landfallhq/commit/f18f532237a0b84c8d4482dfc36f07323860b685))
+* make the rest of Today's cards respond at once and confirm changes ([#21](https://github.com/andrefuller/landfallhq/issues/21)) ([dbb28e5](https://github.com/andrefuller/landfallhq/commit/dbb28e5954101531f7da087a4edb5e33cfd0cd32))
+* make Today's agenda, quiet jobs and tiles respond at once ([#19](https://github.com/andrefuller/landfallhq/issues/19)) ([4c360a8](https://github.com/andrefuller/landfallhq/commit/4c360a8753e8d1d71ab2bc3ba3faeddf141b4ae2))
+* slide side panels in faster instead of morphing the contact panel ([#39](https://github.com/andrefuller/landfallhq/issues/39)) ([e49d6c9](https://github.com/andrefuller/landfallhq/commit/e49d6c9e7d4a014713742af17f1487a162c94a3b))
+* smooth the job morph and play it on the browser's Back and Forward ([#35](https://github.com/andrefuller/landfallhq/issues/35)) ([b1dca0c](https://github.com/andrefuller/landfallhq/commit/b1dca0cce831ca113a3dcb2d89dfd09771c0296a))
+* speed the job page's morph up to 200 ms, as fast as a panel ([#40](https://github.com/andrefuller/landfallhq/issues/40)) ([5b66e4a](https://github.com/andrefuller/landfallhq/commit/5b66e4aa6e949abf4b7b3c428dd0e8060dd920bb))
+* trim the job page's actions and make every control 44px on a phone ([#33](https://github.com/andrefuller/landfallhq/issues/33)) ([63d9224](https://github.com/andrefuller/landfallhq/commit/63d92246232474e6a39d1043412c90622163d688))
+
+
+### Fixes
+
+* add mail sent on a closed job to that job's activity ([#15](https://github.com/andrefuller/landfallhq/issues/15)) ([408d85b](https://github.com/andrefuller/landfallhq/commit/408d85bb12ce8123a878d17d8176436f3c3e8656))
+* mark a closed job's draft sent when it went out before the app deleted it ([#13](https://github.com/andrefuller/landfallhq/issues/13)) ([3f0c08f](https://github.com/andrefuller/landfallhq/commit/3f0c08f16b0445c6c7415171303a96dc3525f179))
+* tidy the pipeline pass's rough edges ([#18](https://github.com/andrefuller/landfallhq/issues/18)) ([83ecd68](https://github.com/andrefuller/landfallhq/commit/83ecd68d5216dd92929ed3e0978c014d064d779a))
+
 ## [0.16.3](https://github.com/andrefuller/landfallhq/compare/v0.16.2...v0.16.3) (2026-12-03)
 
 
