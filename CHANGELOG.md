@@ -2,6 +2,30 @@
 
 Versions up to 0.16.1 were developed in a private repository, so their entries have no pull request or commit links.
 
+## [0.17.0](https://github.com/andrefuller/landfallhq/compare/v0.16.3...v0.17.0) (2026-12-05)
+
+
+### Features
+
+* add a Ghosted status and show days quiet on closed jobs ([#16](https://github.com/andrefuller/landfallhq/issues/16)) ([3a5031b](https://github.com/andrefuller/landfallhq/commit/3a5031beb221b71e79cc85f0591b1b492106220b))
+* give Profile the shared page width and title row ([#28](https://github.com/andrefuller/landfallhq/issues/28)) ([c6d3b25](https://github.com/andrefuller/landfallhq/commit/c6d3b255a50444a5579467d87c8b433e7e5c00f9))
+* give Settings the shared page width and title row ([#27](https://github.com/andrefuller/landfallhq/issues/27)) ([7ee775e](https://github.com/andrefuller/landfallhq/commit/7ee775eabdf51d2f916a3ff054b1305e61c3e52d))
+* give the seven main pages one width and one title row ([#26](https://github.com/andrefuller/landfallhq/issues/26)) ([89a81f6](https://github.com/andrefuller/landfallhq/commit/89a81f6c2684146988a2307c264fa08a4f75f2e5))
+* make DOL, Analytics and Ask respond at once and confirm saves ([#25](https://github.com/andrefuller/landfallhq/issues/25)) ([1239bd0](https://github.com/andrefuller/landfallhq/commit/1239bd0f291bcecd9c02138fc2be8cdb80d3cb1b))
+* make Offers, Profile and Settings respond at once and confirm saves ([#24](https://github.com/andrefuller/landfallhq/issues/24)) ([caa346c](https://github.com/andrefuller/landfallhq/commit/caa346c8f9b55868ccad4efba708f05af397fac4))
+* make the Drafts to send card respond at once and confirm changes ([#20](https://github.com/andrefuller/landfallhq/issues/20)) ([4942d51](https://github.com/andrefuller/landfallhq/commit/4942d5101b9000563858bf13c1bd599e4ff55d95))
+* make the job panel and Contacts respond at once and confirm saves ([#23](https://github.com/andrefuller/landfallhq/issues/23)) ([0acda04](https://github.com/andrefuller/landfallhq/commit/0acda0430b268d3567a7877261515c24801a081a))
+* make the pipeline respond at once and confirm each move ([#17](https://github.com/andrefuller/landfallhq/issues/17)) ([f18f532](https://github.com/andrefuller/landfallhq/commit/f18f532237a0b84c8d4482dfc36f07323860b685))
+* make the rest of Today's cards respond at once and confirm changes ([#21](https://github.com/andrefuller/landfallhq/issues/21)) ([dbb28e5](https://github.com/andrefuller/landfallhq/commit/dbb28e5954101531f7da087a4edb5e33cfd0cd32))
+* make Today's agenda, quiet jobs and tiles respond at once ([#19](https://github.com/andrefuller/landfallhq/issues/19)) ([4c360a8](https://github.com/andrefuller/landfallhq/commit/4c360a8753e8d1d71ab2bc3ba3faeddf141b4ae2))
+
+
+### Fixes
+
+* add mail sent on a closed job to that job's activity ([#15](https://github.com/andrefuller/landfallhq/issues/15)) ([408d85b](https://github.com/andrefuller/landfallhq/commit/408d85bb12ce8123a878d17d8176436f3c3e8656))
+* mark a closed job's draft sent when it went out before the app deleted it ([#13](https://github.com/andrefuller/landfallhq/issues/13)) ([3f0c08f](https://github.com/andrefuller/landfallhq/commit/3f0c08f16b0445c6c7415171303a96dc3525f179))
+* tidy the pipeline pass's rough edges ([#18](https://github.com/andrefuller/landfallhq/issues/18)) ([83ecd68](https://github.com/andrefuller/landfallhq/commit/83ecd68d5216dd92929ed3e0978c014d064d779a))
+
 ## [0.16.3](https://github.com/andrefuller/landfallhq/compare/v0.16.2...v0.16.3) (2026-12-03)
 
 
