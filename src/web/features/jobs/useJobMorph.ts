@@ -13,30 +13,34 @@ const name = (el: HTMLElement | null | undefined, to: string) => {
 const canMorph = () => typeof document.startViewTransition === 'function';
 
 /**
- * Opening a job grows its Pipeline row into the job's page; ← Pipeline and the browser's Back
- * shrink the page back into the row. It's a view transition: the row and the page's `<article>`
+ * Opening a job grows its Pipeline row into the job's page (from the row, or by the browser's
+ * Forward); ← Pipeline and the browser's Back shrink the page back into the row. It's a view transition: the row and the page's `<article>`
  * share `JOB_MORPH` and the browser morphs one into the other. Without view transitions, or with
  * Reduce Motion, the view just changes. Either way focus follows: to the job's title on open, to
  * its row on the way back.
  *
  * `url` is the job the address names (null: the list). The hook returns `shown`, the job on
- * screen, which follows `url` at once, except for a Back the page didn't start itself: the
- * browser has changed the address, so the job page stays up while the browser captures it, then
- * gives way to the list inside the transition.
+ * screen, which follows `url` at once, except for a Back or Forward the page didn't start itself:
+ * the browser has already changed the address, so the view on screen stays up while the browser
+ * captures it, then gives way to the other inside the transition.
  */
 export function useJobMorph(url: number | null) {
 	const still = useReducedMotion() ?? false;
 	const [shown, setShown] = useState(url);
 	// The address a morph of ours is changing to (undefined: none): that change shows at once.
 	const [expect, setExpect] = useState<number | null | undefined>(undefined);
-	// A Back from this job is waiting to be played.
-	const [backFrom, setBackFrom] = useState<number | null>(null);
+	// A Back (from this job to the list) or Forward (from the list to this job) waiting to play.
+	const [pending, setPending] = useState<{ id: number; opening: boolean } | null>(null);
 	const [seen, setSeen] = useState(url);
 	if (url !== seen) {
 		setSeen(url);
 		if (url === expect) setExpect(undefined);
-		if (url !== expect && url === null && shown !== null && !still && canMorph())
-			setBackFrom(shown);
+		// Only between the list and a job: one job to another just shows the other.
+		const between = url === null ? shown !== null : shown === null;
+		if (url !== expect && between && !still && canMorph())
+			setPending(
+				url === null ? { id: shown as number, opening: false } : { id: url, opening: true },
+			);
 		else setShown(url);
 	}
 
@@ -85,12 +89,13 @@ export function useJobMorph(url: number | null) {
 		[still],
 	);
 
-	// The browser's Back: the page is still up, so the browser can capture it before the list shows.
+	// The browser's Back or Forward: the old view is still up, so the browser can capture it.
 	useEffect(() => {
-		if (backFrom === null) return;
-		setBackFrom(null);
-		morph(backFrom, false, () => setShown(null));
-	}, [backFrom, morph]);
+		if (pending === null) return;
+		setPending(null);
+		const { id, opening } = pending;
+		morph(id, opening, () => setShown(opening ? id : null));
+	}, [pending, morph]);
 
 	return {
 		shown,

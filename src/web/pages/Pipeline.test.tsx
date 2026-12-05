@@ -162,6 +162,9 @@ function History() {
 			<button type="button" onClick={() => navigate(-1)}>
 				Browser back
 			</button>
+			<button type="button" onClick={() => navigate(1)}>
+				Browser forward
+			</button>
 			<output data-testid="at">{l.pathname + l.search}</output>
 		</>
 	);
@@ -244,6 +247,39 @@ describe('growing a row into its job page', () => {
 		await waitFor(() => expect(morphing()).toEqual([]));
 		expect(screen.queryByRole('article')).toBeNull();
 		expect(screen.getByRole('button', { name: /^Staff Engineer/ })).toHaveFocus();
+	});
+
+	it("the browser's Forward grows the row back into the page", async () => {
+		const { start, seen } = fakeViewTransitions();
+		mockApi([job(1, 'Staff Engineer', applied), job(2, 'Other Job', applied)]);
+		backAt(['/', '/pipeline']);
+		await userEvent.click(await screen.findByRole('button', { name: /^Staff Engineer/ }));
+		await screen.findByRole('article', { name: 'Staff Engineer' });
+		await userEvent.click(screen.getByRole('button', { name: 'Browser back' }));
+		await screen.findByRole('heading', { name: 'Pipeline' });
+		await waitFor(() => expect(morphing()).toEqual([]));
+
+		await userEvent.click(screen.getByRole('button', { name: 'Browser forward' }));
+		const page = await screen.findByRole('article', { name: 'Staff Engineer' });
+		expect(start).toHaveBeenCalledTimes(3);
+		// The list was still up when the browser captured the old view, the row named in it.
+		await waitFor(() => expect(seen[2]).toEqual({ old: ['li#1'], new: ['article'] }));
+		expect(screen.getByTestId('at')).toHaveTextContent('/pipeline?job=1');
+		await waitFor(() => expect(within(page).getByRole('heading', { level: 1 })).toHaveFocus());
+	});
+
+	it('Forward with Reduce Motion on shows the job at once, with no transition', async () => {
+		motion.still = true;
+		const { start } = fakeViewTransitions();
+		mockApi([job(1, 'Staff Engineer', applied)]);
+		backAt(['/', '/pipeline']);
+		await userEvent.click(await screen.findByRole('button', { name: /^Staff Engineer/ }));
+		await screen.findByRole('article', { name: 'Staff Engineer' });
+		await userEvent.click(screen.getByRole('button', { name: 'Browser back' }));
+		await screen.findByRole('heading', { name: 'Pipeline' });
+		await userEvent.click(screen.getByRole('button', { name: 'Browser forward' }));
+		await screen.findByRole('article', { name: 'Staff Engineer' });
+		expect(start).not.toHaveBeenCalled();
 	});
 
 	it('Back with Reduce Motion on shows the list at once, with no transition', async () => {
