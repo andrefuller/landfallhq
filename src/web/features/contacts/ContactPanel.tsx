@@ -46,6 +46,7 @@ export function ContactPanel({
 	onClose,
 	onChanged,
 	onOpen,
+	open = true,
 }: {
 	contactId: number;
 	timeZone: string;
@@ -53,6 +54,8 @@ export function ContactPanel({
 	onChanged: () => void;
 	/** Opens another contact: the one kept after a merge. */
 	onOpen?: (id: number) => void;
+	/** False while it slides out, once closed: the page keeps it for that long. */
+	open?: boolean;
 }) {
 	const [contact, setContact] = useState<ContactDetail | null>(null);
 	const [error, setError] = useState(false);
@@ -110,7 +113,7 @@ export function ContactPanel({
 	}
 
 	return (
-		<Sheet open onOpenChange={(open) => !open && onClose()}>
+		<Sheet open={open} onOpenChange={(o) => !o && onClose()}>
 			<SheetContent className="w-full gap-0 overflow-y-auto sm:max-w-xl">
 				<SheetHeader>
 					<SheetTitle className="flex items-center gap-g8">
