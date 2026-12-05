@@ -13,8 +13,8 @@
 <p align="center">
   <a href="https://github.com/andrefuller/landfallhq/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/andrefuller/landfallhq/actions/workflows/ci.yml/badge.svg"></a>
   <!-- x-release-please-start-version -->
-  <a href="CHANGELOG.md"><img alt="Version 0.16.3"
-    src="https://img.shields.io/static/v1?label=version&amp;message=0.16.3&amp;color=0284c7"></a>
+  <a href="CHANGELOG.md"><img alt="Version 0.17.0"
+    src="https://img.shields.io/static/v1?label=version&amp;message=0.17.0&amp;color=0284c7"></a>
   <!-- x-release-please-end -->
   <img alt="TypeScript" src="https://img.shields.io/badge/TypeScript-3178c6?logo=typescript&logoColor=white">
   <img alt="React 19" src="https://img.shields.io/badge/React-19-61dafb?logo=react&logoColor=black">
