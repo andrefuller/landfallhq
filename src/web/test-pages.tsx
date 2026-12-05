@@ -12,6 +12,7 @@ import {
 	response as offersResponse,
 	ridgeline,
 } from './features/offers/fixtures';
+import { ImportJobProvider } from './features/profile/import-job';
 import { DolProvider } from './lib/dol';
 import { ThemeProvider } from './lib/theme';
 import { Analytics } from './pages/Analytics';
@@ -19,6 +20,7 @@ import { Contacts } from './pages/Contacts';
 import { Dol } from './pages/Dol';
 import { Offers } from './pages/Offers';
 import { Pipeline } from './pages/Pipeline';
+import { Profile } from './pages/Profile';
 import { Review } from './pages/Review';
 import { Settings } from './pages/Settings';
 import { Today } from './pages/Today';
@@ -32,6 +34,7 @@ export type PageName =
 	| 'DOL'
 	| 'Offers'
 	| 'Analytics'
+	| 'Profile'
 	| 'Settings';
 
 export const PAGES: PageName[] = [
@@ -42,6 +45,7 @@ export const PAGES: PageName[] = [
 	'DOL',
 	'Offers',
 	'Analytics',
+	'Profile',
 	'Settings',
 ];
 
@@ -172,6 +176,8 @@ export function loadedRoutes(page: PageName): MockRoutes {
 			'GET /api/analytics?range=8w': () => analyticsResponse(),
 			'GET /api/analytics?range=4w': () => ({ ...analyticsResponse(), range: '4w' }),
 		},
+		// No facts yet: the Add menu offers every kind, beside Import.
+		Profile: { 'GET /api/profile': () => ({ facts: [] }) },
 		// General, the section /settings opens on, needs only the settings and the version.
 		Settings: { 'GET /api/version': () => ({ version: '1.0.0', commit: 'abc1234' }) },
 	};
@@ -196,6 +202,12 @@ const element: Record<PageName, () => ReactNode> = {
 	DOL: () => <Dol />,
 	Offers: () => <Offers />,
 	Analytics: () => <Analytics />,
+	// Profile's import status comes from the shell.
+	Profile: () => (
+		<ImportJobProvider>
+			<Profile />
+		</ImportJobProvider>
+	),
 	// Settings reads its section from the route.
 	Settings: () => (
 		<Routes>
@@ -212,6 +224,7 @@ export const PATH: Record<PageName, string> = {
 	DOL: '/dol',
 	Offers: '/offers',
 	Analytics: '/analytics',
+	Profile: '/profile',
 	Settings: '/settings',
 };
 

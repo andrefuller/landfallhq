@@ -31,6 +31,7 @@ const FIRST_REQUEST: Partial<Record<PageName, string>> = {
 	Contacts: 'GET /api/contacts',
 	Offers: 'GET /api/offers',
 	Analytics: 'GET /api/analytics?range=8w',
+	Profile: 'GET /api/profile',
 };
 
 describe('every page shares one layout width', () => {
