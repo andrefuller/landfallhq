@@ -1,10 +1,4 @@
-import {
-	ClipboardPasteIcon,
-	FileTextIcon,
-	NotebookPenIcon,
-	Trash2Icon,
-	WandSparklesIcon,
-} from 'lucide-react';
+import { ClipboardPasteIcon, FileTextIcon, Trash2Icon, WandSparklesIcon } from 'lucide-react';
 import {
 	lazy,
 	type ReactNode,
@@ -400,18 +394,6 @@ export function JobPanel({
 								</div>
 							</SectionCard>
 						)}
-						<SectionCard title="Job details">
-							<div className="flex flex-wrap gap-g8 px-g21 py-g13">
-								<Button
-									type="button"
-									variant="outline"
-									className={btn}
-									onClick={() => setUpdating(true)}
-								>
-									<FileTextIcon aria-hidden /> Update from text or PDF
-								</Button>
-							</div>
-						</SectionCard>
 						<SectionCard title="Tailor">
 							<div className="grid gap-g13 px-g21 py-g13">
 								<p className="text-muted-foreground">
@@ -428,8 +410,18 @@ export function JobPanel({
 								</Button>
 							</div>
 						</SectionCard>
-						<SectionCard title="Follow up">
+						{/* Both take what a recruiter sent: one updates the job, the other logs the conversation.
+						    Logging a call by hand is the Activity tab's own form. */}
+						<SectionCard title="From a message">
 							<div className="flex flex-wrap gap-g8 px-g21 py-g13">
+								<Button
+									type="button"
+									variant="outline"
+									className={btn}
+									onClick={() => setUpdating(true)}
+								>
+									<FileTextIcon aria-hidden /> Update from text or PDF
+								</Button>
 								<Button
 									type="button"
 									variant="outline"
@@ -437,17 +429,6 @@ export function JobPanel({
 									onClick={() => setPasting(true)}
 								>
 									<ClipboardPasteIcon aria-hidden /> Paste a thread
-								</Button>
-								<Button
-									type="button"
-									variant="outline"
-									className={btn}
-									onClick={() => {
-										setSeen((s) => new Set(s).add('activity'));
-										setParam('tab', 'activity');
-									}}
-								>
-									<NotebookPenIcon aria-hidden /> Log a call or email
 								</Button>
 							</div>
 						</SectionCard>
