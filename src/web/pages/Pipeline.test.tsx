@@ -3,11 +3,18 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter, useLocation, useNavigate } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { JobListItem, StatusRow } from '../../shared/api';
+import { JOB_MORPH } from '../features/jobs/useJobMorph';
 import { Announcer } from '../features/moments/announce';
 import { OFFER_MS } from '../features/moments/FlagRaised';
 import { LANDFALL_MS } from '../features/moments/Landfall';
 import { wrapUpItem } from '../features/wrapup/fixtures';
 import { Pipeline } from './Pipeline';
+
+const motion = vi.hoisted(() => ({ still: false }));
+vi.mock('motion/react', async (original) => ({
+	...(await original<typeof import('motion/react')>()),
+	useReducedMotion: () => motion.still,
+}));
 
 const json = (status: number, body: unknown) =>
 	new Response(JSON.stringify(body), {
@@ -159,6 +166,83 @@ function History() {
 		</>
 	);
 }
+
+/** What carries the shared name: `li#7` for job 7's row, `article` for the job's page. */
+const morphing = () =>
+	Array.from(document.querySelectorAll<HTMLElement>('li, article'))
+		.filter((el) => el.style.viewTransitionName === JOB_MORPH)
+		.map((el) => (el.dataset.jobId ? `li#${el.dataset.jobId}` : el.tagName.toLowerCase()));
+
+/**
+ * A stand-in for the browser's view transitions (jsdom has none): it notes what carries the
+ * shared name when the old view is captured and when the new one is, as the browser would.
+ */
+function fakeViewTransitions() {
+	const seen: { old: string[]; new: string[] }[] = [];
+	const start = vi.fn((update: () => Promise<void> | void) => {
+		const shot = { old: morphing(), new: [] as string[] };
+		seen.push(shot);
+		const done = Promise.resolve()
+			.then(update)
+			.then(() => {
+				shot.new = morphing();
+			});
+		return { finished: done, ready: done, updateCallbackDone: done, skipTransition: () => {} };
+	});
+	Object.defineProperty(document, 'startViewTransition', { value: start, configurable: true });
+	return { start, seen };
+}
+
+describe('growing a row into its job page', () => {
+	afterEach(() => {
+		delete (document as { startViewTransition?: unknown }).startViewTransition;
+		motion.still = false;
+	});
+
+	it('opening a job morphs its row into the page, and ← Pipeline morphs the page back into the row', async () => {
+		const { start, seen } = fakeViewTransitions();
+		mockApi([job(1, 'Staff Engineer', applied), job(2, 'Other Job', applied)]);
+		mount();
+		await userEvent.click(await screen.findByRole('button', { name: /^Staff Engineer/ }));
+		const page = await screen.findByRole('article', { name: 'Staff Engineer' });
+		expect(start).toHaveBeenCalledTimes(1);
+		// Only the clicked row is named in the old view; only the page in the new one.
+		await waitFor(() => expect(seen[0]).toEqual({ old: ['li#1'], new: ['article'] }));
+		await waitFor(() => expect(within(page).getByRole('heading', { level: 1 })).toHaveFocus());
+
+		await userEvent.click(within(page).getByRole('button', { name: '← Pipeline' }));
+		await screen.findByRole('heading', { name: 'Pipeline' });
+		expect(start).toHaveBeenCalledTimes(2);
+		await waitFor(() => expect(seen[1]).toEqual({ old: ['article'], new: ['li#1'] }));
+		// Once it has played, the row gives the name up, and focus is back on it.
+		await waitFor(() => expect(morphing()).toEqual([]));
+		expect(screen.getByRole('button', { name: /^Staff Engineer/ })).toHaveFocus();
+	});
+
+	it('with Reduce Motion on, the job just opens: no transition, focus still on its title', async () => {
+		motion.still = true;
+		const { start } = fakeViewTransitions();
+		mockApi([job(1, 'Staff Engineer', applied)]);
+		mount();
+		await userEvent.click(await screen.findByRole('button', { name: /^Staff Engineer/ }));
+		const page = await screen.findByRole('article', { name: 'Staff Engineer' });
+		await waitFor(() => expect(within(page).getByRole('heading', { level: 1 })).toHaveFocus());
+		expect(start).not.toHaveBeenCalled();
+	});
+
+	it('without view transitions in the browser, the job opens and closes as before', async () => {
+		mockApi([job(1, 'Staff Engineer', applied)]);
+		mount();
+		await userEvent.click(await screen.findByRole('button', { name: /^Staff Engineer/ }));
+		const page = await screen.findByRole('article', { name: 'Staff Engineer' });
+		await waitFor(() => expect(within(page).getByRole('heading', { level: 1 })).toHaveFocus());
+		await userEvent.click(within(page).getByRole('button', { name: '← Pipeline' }));
+		await waitFor(() =>
+			expect(screen.getByRole('button', { name: /^Staff Engineer/ })).toHaveFocus(),
+		);
+		expect(morphing()).toEqual([]);
+	});
+});
 
 describe('Pipeline links', () => {
 	it('Update this job opens the job with the pasted text already reading', async () => {

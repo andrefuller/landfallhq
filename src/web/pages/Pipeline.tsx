@@ -46,6 +46,7 @@ import { AppliedDialog } from '../features/jobs/AppliedDialog';
 import { JobForm } from '../features/jobs/JobForm';
 import { JobPanel } from '../features/jobs/JobPanel';
 import { StatusMenu } from '../features/jobs/StatusMenu';
+import { useJobMorph } from '../features/jobs/useJobMorph';
 import { useJobs } from '../features/jobs/useJobs';
 import { useAnnounce } from '../features/moments/announce';
 import { FlagRaised } from '../features/moments/FlagRaised';
@@ -537,6 +538,8 @@ export function Pipeline() {
 		listScroll.current = null;
 		window.scrollTo?.(0, y);
 	}, [selectedJobId]);
+	// Opening a job grows its row into the page, and ← Pipeline shrinks it back (after the scroll above).
+	const morph = useJobMorph(selectedJobId);
 
 	const wantsAdd = params.get('add') === '1';
 	useEffect(() => {
@@ -680,11 +683,12 @@ export function Pipeline() {
 		);
 	};
 	// The rows get callbacks that never change, which call this render's handlers, so memo holds.
-	const handlers = useRef({ openJob, choose, finishMoment });
+	const growJob = (id: number) => morph.open(id, () => openJob(id));
+	const handlers = useRef({ growJob, choose, finishMoment });
 	useLayoutEffect(() => {
-		handlers.current = { openJob, choose, finishMoment };
+		handlers.current = { growJob, choose, finishMoment };
 	});
-	const onSelectRow = useCallback((id: number) => handlers.current.openJob(id), []);
+	const onSelectRow = useCallback((id: number) => handlers.current.growJob(id), []);
 	const onChooseRow = useCallback(
 		(job: JobListItem, status: StatusRow) => handlers.current.choose(job, status),
 		[],
@@ -714,7 +718,7 @@ export function Pipeline() {
 						timeZone={timeZone}
 						statuses={statuses}
 						status={selectedJob && jobStatus(selectedJob)}
-						onClose={closeJob}
+						onClose={() => morph.close(selectedJobId, closeJob)}
 						onChanged={refreshJobs}
 					/>
 				) : (
