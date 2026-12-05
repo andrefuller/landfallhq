@@ -138,24 +138,28 @@ describe('Profile', () => {
 		expect(screen.getAllByText('Acme')).toHaveLength(1);
 	});
 
-	it("a faint line divides a role's bullets, and stops where their text does", async () => {
+	it("a dotted line divides a role's bullets, and stops at the On resume pill", async () => {
 		const r = fact('role', { company: 'Acme', title: 'Dev', startYear: 2019 });
 		mockRoutes({
 			'GET /api/profile': () => ({
 				facts: [
 					r,
 					fact('bullet', { parentId: r.id, text: 'Shipped the thing' }),
-					fact('bullet', { parentId: r.id, text: 'Fixed the other thing' }),
+					fact('bullet', { parentId: r.id, text: 'Fixed the other thing', base: true }),
 				],
 			}),
 		});
 		renderPage();
 		const list = await screen.findByRole('list', { name: /^Bullets under/ });
-		expect(list).toHaveClass('divide-y', 'divide-dotted', 'divide-border/80');
-		for (const li of within(list).getAllByRole('listitem')) {
-			expect(li).toHaveClass('mr-g21');
-			expect(li).not.toHaveClass('pr-g21');
-		}
+		const [first, second] = within(list)
+			.getAllByRole('listitem')
+			.map((li) => li.querySelector('[data-bullet-text]') as HTMLElement);
+		expect(first).not.toHaveClass('border-t');
+		expect(second).toHaveClass('border-t', 'border-dotted', 'border-muted-foreground/40');
+		expect(within(second as HTMLElement).getByText('On resume')).toBeInTheDocument();
+		// The row's own actions sit after the line, not under it.
+		const edit = within(list).getByRole('button', { name: 'Edit Fixed the other thing' });
+		expect(second).not.toContainElement(edit);
 	});
 
 	it('the fact dialog has no Kind select: every Add names its kind', async () => {
