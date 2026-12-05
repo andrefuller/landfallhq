@@ -1,4 +1,6 @@
+import { cn } from 'cn';
 import { ExternalLinkIcon } from 'lucide-react';
+import { m as motion, useReducedMotion } from 'motion/react';
 import { useCallback, useEffect, useId, useState } from 'react';
 import { Link } from 'react-router';
 import { selectCls } from '@/components/form';
@@ -7,6 +9,7 @@ import { SectionCard } from '@/components/section-card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { ApiError, api } from '@/lib/api';
+import { foldMotion, pulseClass, useFold, usePulses } from '@/lib/fold';
 import { getSettings, knownTimeZone } from '@/lib/settings';
 import type { JobListItem } from '../../../shared/api';
 import type { OutreachItem, OutreachResponse } from '../../../shared/mail';
@@ -26,7 +29,10 @@ function byline(m: OutreachItem, timeZone: string): string {
 	return [who, role, via, count, mailDay(m.lastDate, timeZone)].filter(Boolean).join(' · ');
 }
 
-/** One the AI turned down, with Move to outreach (Ruling 44). */
+/**
+ * One the AI turned down, with Move to outreach (Ruling 44). It folds away at once, and comes back
+ * with a note if it can't be moved; `onMoved` takes it out of the list.
+ */
 export function RejectedRow({
 	m,
 	timeZone,
@@ -35,24 +41,29 @@ export function RejectedRow({
 	m: OutreachItem;
 	/** The DOL time zone for its date. */
 	timeZone: string;
-	onMoved: () => void;
+	onMoved: (m: OutreachItem) => void;
 }) {
-	const [busy, setBusy] = useState(false);
+	const still = useReducedMotion() ?? false;
+	const [out, setOut] = useState(false);
 	const [error, setError] = useState('');
+	const busy = out;
 	async function move() {
-		setBusy(true);
+		setOut(true);
 		setError('');
 		try {
 			await api.send('POST', `/api/mail/outreach/${m.id}/restore`);
-			onMoved();
+			onMoved(m);
 		} catch (e) {
-			if (e instanceof ApiError && e.status === 409) return onMoved();
-			setBusy(false);
+			if (e instanceof ApiError && e.status === 409) return onMoved(m);
+			setOut(false);
 			setError("Couldn't move it. Try again.");
 		}
 	}
 	return (
-		<li className="grid gap-g8 px-g21 py-g13 md:grid-cols-[minmax(0,1fr)_auto] md:items-center">
+		<motion.li
+			{...foldMotion(out, still)}
+			className="grid gap-g8 overflow-hidden px-g21 py-g13 md:grid-cols-[minmax(0,1fr)_auto] md:items-center"
+		>
 			<div className="min-w-0">
 				<div className="truncate text-body">{m.subject || '(no subject)'}</div>
 				<div className="truncate text-muted-foreground text-small">{byline(m, timeZone)}</div>
@@ -72,7 +83,7 @@ export function RejectedRow({
 					{error}
 				</p>
 			)}
-		</li>
+		</motion.li>
 	);
 }
 
@@ -151,12 +162,24 @@ function OutreachRow({
 	m,
 	timeZone,
 	jobs,
+	out,
+	still,
+	pulse,
+	onFold,
+	onUnfold,
 	onGone,
 	onAdded,
 }: {
 	m: OutreachItem;
 	timeZone: string;
 	jobs: JobListItem[];
+	/** Folding away: added, attached or dismissed, the server not yet heard from. */
+	out: boolean;
+	still: boolean;
+	/** Just moved here from Not outreach: flashes once. */
+	pulse: boolean;
+	onFold: (id: number) => void;
+	onUnfold: (id: number) => void;
 	onGone: (id: number, jobsChanged?: boolean) => void;
 	onAdded: (done: Added) => void;
 }) {
@@ -164,25 +187,30 @@ function OutreachRow({
 	const [company, setCompany] = useState(m.company);
 	const [title, setTitle] = useState(m.role);
 	const [jobId, setJobId] = useState('');
-	const [busy, setBusy] = useState(false);
 	const [error, setError] = useState('');
+	const busy = out;
 
+	// Add, Attach and Dismiss fold the card away at once; a failure brings it back with a note.
 	async function act(path: string, body: unknown, failed: string, after: (r: unknown) => void) {
-		setBusy(true);
 		setError('');
+		onFold(m.id);
 		try {
 			after(await api.send('POST', path, body));
 		} catch (e) {
 			// Already added, attached or dismissed elsewhere: nothing left to do here.
 			if (e instanceof ApiError && e.status === 409) return onGone(m.id);
-			setBusy(false);
+			onUnfold(m.id);
 			setError(failed);
 		}
 	}
 
 	const canAdd = company.trim() !== '' && title.trim() !== '';
 	return (
-		<li className="grid gap-g13 px-g21 py-g13">
+		<motion.li
+			{...foldMotion(out, still)}
+			data-pulse={pulse ? 'ok' : undefined}
+			className={cn('grid gap-g13 overflow-hidden px-g21 py-g13', pulse && pulseClass)}
+		>
 			<div className="min-w-0">
 				<div className="font-medium text-body">{m.subject || '(no subject)'}</div>
 				<div className="text-muted-foreground text-body [overflow-wrap:anywhere]">
@@ -300,7 +328,7 @@ function OutreachRow({
 					{error}
 				</p>
 			)}
-		</li>
+		</motion.li>
 	);
 }
 
@@ -316,6 +344,9 @@ export function OutreachList() {
 	const [failed, setFailed] = useState(false);
 	// Dates go in the DOL time zone, like the rest of the app; the browser's until it first loads.
 	const [timeZone, setTimeZone] = useState(knownTimeZone);
+	// Cards leave at once and come back if the server says no; what lands here flashes once.
+	const { leaving, fold, unfold, gone: foldGone, still } = useFold<number>();
+	const { pulsing, pulse } = usePulses<number>();
 
 	const load = useCallback(() => {
 		api.get<OutreachResponse>('/api/mail/outreach').then(
@@ -357,18 +388,39 @@ export function OutreachList() {
 		);
 	const { messages, rejected, lookback, waiting } = data;
 	const running = lookback.running || (progress?.running === true && progress.kind === 'check');
-	// The list is read again so the count drops; the jobs only after an Add or Attach, which change
-	// one (Add makes a job that is then pickable). Dismiss and a 409 leave the jobs alone.
-	const gone = (id: number, jobsChanged = false) => {
-		setData((d) => (d ? { ...d, messages: d.messages.filter((x) => x.id !== id) } : d));
-		load();
-		if (jobsChanged) loadJobs();
-	};
-	const wasAdded = (done: Added) => {
-		setAdded((a) => [...a, done]);
-		gone(done.id, true);
-	};
-	const n = messages.length;
+	// Once its fold has played the card goes and the list is read again; the jobs only after an Add
+	// or Attach, which change one (Add makes a job that is then pickable). Dismiss and a 409 leave
+	// the jobs alone.
+	const gone = (id: number, jobsChanged = false, then?: () => void) =>
+		foldGone(id, () => {
+			setData((d) => (d ? { ...d, messages: d.messages.filter((x) => x.id !== id) } : d));
+			then?.();
+			load();
+			if (jobsChanged) loadJobs();
+		});
+	// The "Added … Open job" line takes the card's place and flashes.
+	const wasAdded = (done: Added) =>
+		gone(done.id, true, () => {
+			setAdded((a) => [...a, done]);
+			pulse(done.id);
+		});
+	// Moved back from Not outreach: it shows with the outreach at once, flashing, then the list is read again.
+	const moved = (m: OutreachItem) =>
+		foldGone(m.id, () => {
+			setData((d) =>
+				d
+					? {
+							...d,
+							rejected: d.rejected.filter((x) => x.id !== m.id),
+							messages: d.messages.some((x) => x.id === m.id) ? d.messages : [...d.messages, m],
+						}
+					: d,
+			);
+			pulse(m.id);
+			load();
+		});
+	// The count drops as a card folds away, not when the server answers.
+	const n = messages.filter((m) => !leaving.has(m.id)).length;
 	return (
 		<SectionCard
 			title="New outreach"
@@ -384,10 +436,14 @@ export function OutreachList() {
 					{`${waiting} more recruiter ${waiting === 1 ? 'message waits' : 'messages wait'} for the AI to read ${waiting === 1 ? 'it' : 'them'} (Needs Ollama when it is down). They show here once read.`}
 				</p>
 			)}
-			{n > 0 || added.length > 0 ? (
+			{messages.length > 0 || added.length > 0 ? (
 				<ul className="divide-y divide-border">
 					{added.map((a) => (
-						<li key={a.id} className="px-g21 py-g13 text-body">
+						<li
+							key={a.id}
+							data-pulse={pulsing(a.id) ? 'ok' : undefined}
+							className={cn('px-g21 py-g13 text-body', pulsing(a.id) && pulseClass)}
+						>
 							{`Added ${a.title} at ${a.company} to your pipeline. `}
 							<Link
 								className="font-medium underline underline-offset-2"
@@ -403,6 +459,11 @@ export function OutreachList() {
 							m={m}
 							timeZone={timeZone}
 							jobs={jobs}
+							out={leaving.has(m.id)}
+							still={still}
+							pulse={pulsing(m.id)}
+							onFold={fold}
+							onUnfold={unfold}
 							onGone={gone}
 							onAdded={wasAdded}
 						/>
@@ -428,7 +489,7 @@ export function OutreachList() {
 					</summary>
 					<ul className="divide-y divide-border">
 						{rejected.map((m) => (
-							<RejectedRow key={m.id} m={m} timeZone={timeZone} onMoved={load} />
+							<RejectedRow key={m.id} m={m} timeZone={timeZone} onMoved={moved} />
 						))}
 					</ul>
 				</details>

@@ -1,8 +1,10 @@
+import { m as motion } from 'motion/react';
 import { useCallback, useEffect, useId, useState } from 'react';
 import { selectCls } from '@/components/form';
 import { SectionCard } from '@/components/section-card';
 import { Button } from '@/components/ui/button';
 import { api } from '@/lib/api';
+import { foldMotion, useFold } from '@/lib/fold';
 import type { JobListItem } from '../../../shared/api';
 import type { UnmatchedItem } from '../../../shared/mail';
 
@@ -19,32 +21,45 @@ const day = (iso: string) =>
 function UnmatchedRow({
 	m,
 	jobs,
+	out,
+	still,
+	onFold,
+	onUnfold,
 	onGone,
 }: {
 	m: UnmatchedItem;
 	jobs: JobListItem[];
+	/** Folding away: attached or ignored, the server not yet heard from. */
+	out: boolean;
+	still: boolean;
+	onFold: (id: number) => void;
+	onUnfold: (id: number) => void;
 	onGone: (id: number) => void;
 }) {
 	const pickerId = useId();
 	const [jobId, setJobId] = useState('');
-	const [busy, setBusy] = useState(false);
 	const [error, setError] = useState('');
+	const busy = out;
 
+	// Attach and Ignore fold the row away at once; a failure brings it back with a note.
 	async function act(path: string, body?: unknown, failed = "Couldn't do that. Try again.") {
-		setBusy(true);
 		setError('');
+		onFold(m.id);
 		try {
 			await api.send('POST', path, body);
 			onGone(m.id);
 		} catch {
-			setBusy(false);
+			onUnfold(m.id);
 			setError(failed);
 		}
 	}
 
 	const from = m.fromName ? `${m.fromName} <${m.fromEmail}>` : m.fromEmail;
 	return (
-		<li className="grid gap-g8 px-g21 py-g13 md:grid-cols-[minmax(0,1fr)_auto] md:items-center">
+		<motion.li
+			{...foldMotion(out, still)}
+			className="grid gap-g8 overflow-hidden px-g21 py-g13 md:grid-cols-[minmax(0,1fr)_auto] md:items-center"
+		>
 			<div className="min-w-0">
 				<div className="truncate font-medium text-body">{m.subject || '(no subject)'}</div>
 				<div className="truncate text-muted-foreground text-body">{`${from} · ${day(m.day)}`}</div>
@@ -104,7 +119,7 @@ function UnmatchedRow({
 					{error}
 				</p>
 			)}
-		</li>
+		</motion.li>
 	);
 }
 
@@ -116,6 +131,7 @@ export function UnmatchedList() {
 	const [messages, setMessages] = useState<UnmatchedItem[]>([]);
 	const [jobs, setJobs] = useState<JobListItem[]>([]);
 	const [failed, setFailed] = useState(false);
+	const { leaving, fold, unfold, gone, still } = useFold<number>();
 
 	const load = useCallback(() => {
 		api.get<{ messages: UnmatchedItem[] }>('/api/mail/unmatched').then(
@@ -152,11 +168,13 @@ export function UnmatchedList() {
 			</p>
 		);
 	if (messages.length === 0) return null;
+	// The count drops as a row folds away, not when the server answers.
+	const n = messages.filter((m) => !leaving.has(m.id)).length;
 	return (
 		<SectionCard
 			title="Unmatched"
 			info="Replies that look job-related but couldn't be put on one job. Attach each to the right job, or ignore it."
-			meta={`${messages.length} ${messages.length === 1 ? 'email' : 'emails'}`}
+			meta={`${n} ${n === 1 ? 'email' : 'emails'}`}
 		>
 			<ul className="divide-y divide-border">
 				{messages.map((m) => (
@@ -164,7 +182,11 @@ export function UnmatchedList() {
 						key={m.id}
 						m={m}
 						jobs={jobs}
-						onGone={(id) => setMessages((list) => list.filter((x) => x.id !== id))}
+						out={leaving.has(m.id)}
+						still={still}
+						onFold={fold}
+						onUnfold={unfold}
+						onGone={(id) => gone(id, () => setMessages((list) => list.filter((x) => x.id !== id)))}
 					/>
 				))}
 			</ul>

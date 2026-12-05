@@ -5,6 +5,7 @@
 New roles from your job alerts and the company boards you watch, ranked by quick fit.
 
 - **Save** a match to Look at later, **Open** it there to create the job, or **Dismiss** it.
+- **Save** and **Dismiss** fold the match away at once; it comes back with a note if the change can't be saved. A saved match flashes green as it lands in Look at later, and so does one brought back by **Undo**.
 - Watched boards are Greenhouse, Lever or Ashby boards, checked daily and on **Check now**.
 - A board role is listed only if its title has every word of a target title, plus its level word.
 - The app warns instead of adding a duplicate.

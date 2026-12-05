@@ -163,8 +163,47 @@ describe('MatchList', () => {
 			within(row('Staff Software Engineer, Platform')).getByRole('button', { name: 'Dismiss' }),
 		);
 		expect(calls).toEqual([{ method: 'POST', url: '/api/matches/1/dismiss', body: undefined }]);
-		expect(screen.queryByText('Staff Software Engineer, Platform')).not.toBeInTheDocument();
+		await waitFor(() =>
+			expect(screen.queryByText('Staff Software Engineer, Platform')).not.toBeInTheDocument(),
+		);
 		expect(screen.getByText('Principal Engineer, Payments')).toBeInTheDocument();
+	});
+
+	it("Dismiss folds the row away at once, and brings it back with a note if it can't be saved", async () => {
+		let answer: (r: Response) => void = () => {};
+		mount([northwind, halcyon], {
+			'POST /api/matches/1/dismiss': () => new Promise<Response>((r) => (answer = r)),
+		});
+		await screen.findByText('Staff Software Engineer, Platform');
+		const li = row('Staff Software Engineer, Platform');
+		const dismiss = within(li).getByRole('button', { name: 'Dismiss' });
+		await userEvent.click(dismiss);
+		expect(li).toHaveAttribute('aria-hidden', 'true');
+		expect(dismiss).toBeDisabled();
+		await act(async () => answer(json(500, { error: 'boom' })));
+		expect(await within(li).findByRole('alert')).toHaveTextContent(
+			"Couldn't dismiss it. Try again.",
+		);
+		expect(li).not.toHaveAttribute('aria-hidden');
+		expect(dismiss).toBeEnabled();
+	});
+
+	it('Save folds the row away at once, and it flashes as it lands in Look at later', async () => {
+		let answer: (r: Response) => void = () => {};
+		mount([northwind, halcyon], {
+			'POST /api/matches/1/later': () => new Promise<Response>((r) => (answer = r)),
+		});
+		await screen.findByText('Staff Software Engineer, Platform');
+		const li = row('Staff Software Engineer, Platform');
+		await userEvent.click(within(li).getByRole('button', { name: 'Save' }));
+		expect(li).toHaveAttribute('aria-hidden', 'true');
+		await act(async () => answer(json(200, { ...northwind, state: 'later' })));
+		const later = await screen.findByRole('region', { name: 'Look at later' });
+		const landed = within(later).getByRole('listitem', {
+			name: 'Staff Software Engineer, Platform',
+		});
+		expect(landed).toHaveAttribute('data-pulse', 'ok');
+		expect(landed).not.toHaveAttribute('aria-hidden');
 	});
 
 	it('Open on a duplicate in Look at later shows Open existing and Save anyway, which opens the draft', async () => {

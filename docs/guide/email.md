@@ -56,6 +56,7 @@ The app reads company replies and recruiter outreach, and writes drafts. Connect
 
 - A company reply the mail check can't put on one job (it names no role, or the company has several) waits under **Unmatched** at the bottom of **Review**.
 - **Attach to job** puts it on the job you pick, open or closed, since a rejection can be for a job you already closed. The AI then reads it like any reply. **Ignore** drops it.
+- **Attach** and **Ignore** fold the reply away at once; it comes back with a note if the change can't be saved.
 - Pasting the same email with **Paste a thread** (from a job's page, or the box at the top of every page) and saving it on a job does the same: the review says it's the email waiting in Unmatched, and saving takes it off the list.
 - **Not this job** on an email card sends that email back to Unmatched.
 
@@ -102,6 +103,7 @@ The app reads company replies and recruiter outreach, and writes drafts. Connect
 A recruiter who writes first, by LinkedIn InMail or by email from an unknown address, shows under **New outreach** at the top of the Matches page.
 
 - **Add job** creates the job with the recruiter as a contact. **Attach** adds it to a job you have. **Dismiss** drops it.
+- Each folds the card away at once, and it comes back with a note if the change can't be saved. After **Add job**, the line linking to the new job flashes green.
 - Nothing is created until you choose, and Gmail is left alone.
 - Later messages in the same conversation join the card. Once on a job, they attach as replies.
 - Only your Dismiss drops a thread.
@@ -119,7 +121,7 @@ A recruiter who writes first, by LinkedIn InMail or by email from an unknown add
 <details>
 <summary><b>Not outreach, hidden mail and look back</b></summary>
 
-- Job mail the AI turned down is under **Not outreach** (latest 50), with **Move to outreach**.
+- Job mail the AI turned down is under **Not outreach** (latest 50), with **Move to outreach**. The message folds away at once and flashes green as it lands in New outreach.
 - Mail not about jobs is hidden from Matches and Today; find it under **Settings → Google → Hidden mail**.
 - The first check reads the last 60 days. For more, pick 60, 90, 180 or 365 days under **Look back for recruiter messages** and press **Look back**. It finds outreach only.
 

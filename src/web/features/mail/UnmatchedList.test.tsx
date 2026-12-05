@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 import type { JobListItem } from '../../../shared/api';
@@ -99,8 +99,10 @@ describe('UnmatchedList', () => {
 		await userEvent.selectOptions(picker, '8');
 		await userEvent.click(attach);
 		expect(calls).toEqual([{ method: 'POST', url: '/api/mail/3/assign', body: { jobId: 8 } }]);
-		expect(screen.queryByText('Thank you for applying to Corvid Labs')).not.toBeInTheDocument();
 		expect(within(card).getByText('1 email')).toBeInTheDocument();
+		await waitFor(() =>
+			expect(screen.queryByText('Thank you for applying to Corvid Labs')).not.toBeInTheDocument(),
+		);
 	});
 
 	it('Ignore hides it', async () => {
@@ -110,7 +112,31 @@ describe('UnmatchedList', () => {
 		) as HTMLElement;
 		await userEvent.click(within(row).getByRole('button', { name: 'Ignore' }));
 		expect(calls).toEqual([{ method: 'POST', url: '/api/mail/4/ignore', body: undefined }]);
-		expect(screen.queryByText('Your interview with Halcyon Pay')).not.toBeInTheDocument();
+		await waitFor(() =>
+			expect(screen.queryByText('Your interview with Halcyon Pay')).not.toBeInTheDocument(),
+		);
+	});
+
+	it("Ignore folds the row away and drops the count at once, and brings it back with a note if it can't be saved", async () => {
+		let answer: (r: Response) => void = () => {};
+		mount();
+		mockRoutes({
+			'POST /api/mail/4/ignore': () => new Promise<Response>((r) => (answer = r)),
+		});
+		const card = await screen.findByRole('region', { name: 'Unmatched' });
+		const row = (await within(card).findByText('Your interview with Halcyon Pay')).closest(
+			'li',
+		) as HTMLElement;
+		const ignore = within(row).getByRole('button', { name: 'Ignore' });
+		await userEvent.click(ignore);
+		expect(row).toHaveAttribute('aria-hidden', 'true');
+		expect(ignore).toBeDisabled();
+		expect(within(card).getByText('1 email')).toBeInTheDocument();
+		await act(async () => answer(json(500, { error: 'boom' })));
+		expect(await within(row).findByRole('alert')).toHaveTextContent("Couldn't ignore it.");
+		expect(row).not.toHaveAttribute('aria-hidden');
+		expect(ignore).toBeEnabled();
+		expect(within(card).getByText('2 emails')).toBeInTheDocument();
 	});
 
 	it('is hidden when nothing is unmatched', async () => {
