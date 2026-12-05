@@ -29,9 +29,8 @@ import { useDol } from '@/lib/dol';
 import { emailTypo } from '@/lib/email-typo';
 import { pulseClass, usePulses } from '@/lib/fold';
 import { getSettings } from '@/lib/settings';
-import { type RowMorph, useRowMorph } from '@/lib/useRowMorph';
 import type { ContactListItem } from '../../shared/api';
-import { CONTACT_MORPH, ContactPanel } from '../features/contacts/ContactPanel';
+import { ContactPanel } from '../features/contacts/ContactPanel';
 import { ROLE_LABELS } from '../features/jobs/role-labels';
 import {
 	type Chip,
@@ -71,12 +70,6 @@ const KINDS: KindDef<ContactListItem>[] = [
 			c.jobs.flatMap((j) => (j.role ? [{ value: j.role, label: ROLE_LABELS[j.role] }] : [])),
 	},
 ];
-
-const contactMorph: RowMorph = {
-	name: CONTACT_MORPH,
-	row: (id) => document.querySelector<HTMLElement>(`li[data-contact-id="${id}"]`),
-	// The panel is a dialog: it takes focus itself.
-};
 
 // Memoized, so typing in the search re-renders only the rows that come or go.
 const ContactRow = memo(function ContactRow({
@@ -130,9 +123,7 @@ export function Contacts() {
 	const [timeZone, setTimeZone] = useState('America/New_York');
 	// Links (the thread paste flow) may name a contact: /contacts?contact=3, as Pipeline's ?job=.
 	const [params, setParams] = useSearchParams();
-	// The contact on screen; opening one grows their row into the panel, and closing shrinks it back.
-	const morph = useRowMorph(Number(params.get('contact')) || null, contactMorph);
-	const openId = morph.shown;
+	const openId = Number(params.get('contact')) || null;
 	const location = useLocation();
 	const navigate = useNavigate();
 	/**
@@ -159,18 +150,21 @@ export function Contacts() {
 	// Closing a panel opened from the list steps back to the list's entry, as Back would; one opened
 	// from a link (/contacts?contact=3) swaps itself for the list instead.
 	const closePanel = () => {
-		if (openId === null) return;
-		morph.close(openId, () => {
-			if ((location.state as { fromList?: boolean } | null)?.fromList) navigate(-1);
-			else setOpenId(null);
-		});
+		if ((location.state as { fromList?: boolean } | null)?.fromList) navigate(-1);
+		else setOpenId(null);
 	};
-	// However the panel closed (its own close, or the browser's Back), a contact changed in it flashes.
+	// However the panel closed (its own close, or the browser's Back), a contact changed in it
+	// flashes, and focus goes back to their row.
 	const wasOpen = useRef(openId);
 	useEffect(() => {
 		const was = wasOpen.current;
 		wasOpen.current = openId;
-		if (was !== null && was !== openId && touched.current.delete(was)) pulse(was);
+		if (was === null || was === openId) return;
+		if (touched.current.delete(was)) pulse(was);
+		if (openId === null)
+			document
+				.querySelector<HTMLElement>(`li[data-contact-id="${was}"] button`)
+				?.focus({ preventScroll: true });
 	}, [openId, pulse]);
 	const [remembered] = useState(() => loadChips(FILTER_KEY));
 	const [chips, setChips] = useState<Chip[]>(remembered.chips);
@@ -242,10 +236,10 @@ export function Contacts() {
 	}, [all, chips, query, showClosed]);
 
 	// The rows get a callback that never changes, which calls this render's opener, so memo holds.
-	const growRow = (id: number) => morph.open(id, () => setOpenId(id, true));
-	const openRef = useRef(growRow);
+	const openRow = (id: number) => setOpenId(id, true);
+	const openRef = useRef(openRow);
 	useLayoutEffect(() => {
-		openRef.current = growRow;
+		openRef.current = openRow;
 	});
 	const onOpenRow = useCallback((id: number) => openRef.current(id), []);
 
@@ -345,7 +339,6 @@ export function Contacts() {
 					contactId={openId}
 					timeZone={timeZone}
 					onClose={closePanel}
-					grown={morph.morphs}
 					onChanged={() => {
 						touched.current.add(openId);
 						void refresh();
