@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
 import { describe, expect, it } from 'vitest';
@@ -148,6 +148,45 @@ describe('OutreachList', () => {
 		);
 	});
 
+	it('Add folds the card away and drops the count at once, then the Added line flashes', async () => {
+		let reply: (r: Response) => void = () => {};
+		mount(answer(), {
+			'POST /api/mail/outreach/5/add': () => new Promise<Response>((r) => (reply = r)),
+		});
+		const card = await screen.findByRole('region', { name: 'New outreach' });
+		const row = within(card)
+			.getByText('Full Time Full Stack Developer')
+			.closest('li') as HTMLElement;
+		await userEvent.type(within(card).getByLabelText('Company'), 'Dental Co');
+		const add = within(card).getByRole('button', { name: 'Add job' });
+		await userEvent.click(add);
+		expect(row).toHaveAttribute('aria-hidden', 'true');
+		expect(add).toBeDisabled();
+		expect(within(card).getByText('none to decide')).toBeInTheDocument();
+		await act(async () => reply(json(200, { jobId: 42, contactId: 9 })));
+		const line = (
+			await within(card).findByText(/Added Senior Full Stack Engineer at Dental Co/)
+		).closest('li') as HTMLElement;
+		expect(line).toHaveAttribute('data-pulse', 'ok');
+	});
+
+	it("Dismiss brings the card back with a note if it can't be saved", async () => {
+		let reply: (r: Response) => void = () => {};
+		mount(answer(), {
+			'POST /api/mail/outreach/5/dismiss': () => new Promise<Response>((r) => (reply = r)),
+		});
+		const card = await screen.findByRole('region', { name: 'New outreach' });
+		const row = within(card)
+			.getByText('Full Time Full Stack Developer')
+			.closest('li') as HTMLElement;
+		await userEvent.click(within(row).getByRole('button', { name: 'Dismiss' }));
+		expect(row).toHaveAttribute('aria-hidden', 'true');
+		await act(async () => reply(json(500, { error: 'boom' })));
+		expect(await within(row).findByRole('alert')).toHaveTextContent("Couldn't dismiss it.");
+		expect(row).not.toHaveAttribute('aria-hidden');
+		expect(within(card).getByText('1 conversation')).toBeInTheDocument();
+	});
+
 	it('Attach sends the picked job; Dismiss removes the row', async () => {
 		const second = inmail({ id: 6, subject: 'Second' });
 		const { calls, next } = mount(answer({ messages: [inmail(), second] }));
@@ -272,5 +311,42 @@ describe('OutreachList', () => {
 		});
 		await waitFor(() => expect(within(card).getByText('1 conversation')).toBeInTheDocument());
 		expect(within(card).queryByText(/Not outreach/)).not.toBeInTheDocument();
+	});
+
+	it('Move to outreach folds the row away at once, and the message flashes as it lands in the outreach', async () => {
+		const turned = inmail({ id: 8, subject: 'Join our webinar', summary: 'A webinar invite.' });
+		let reply: (r: Response) => void = () => {};
+		const { next } = mount(answer({ messages: [], rejected: [turned] }), {
+			'POST /api/mail/outreach/8/restore': () => new Promise<Response>((r) => (reply = r)),
+		});
+		const card = await screen.findByRole('region', { name: 'New outreach' });
+		await userEvent.click(within(card).getByText('Not outreach (1): messages the AI turned down'));
+		const move = within(card).getByRole('button', { name: 'Move to outreach' });
+		const row = move.closest('li') as HTMLElement;
+		await userEvent.click(move);
+		expect(row).toHaveAttribute('aria-hidden', 'true');
+		expect(move).toBeDisabled();
+		next(answer({ messages: [turned], rejected: [] }));
+		await act(async () => reply(json(200, { ok: true })));
+		// Once the fold has played it shows with the outreach, with the outreach's buttons.
+		const dismiss = await within(card).findByRole('button', { name: 'Dismiss' });
+		const landed = dismiss.closest('li') as HTMLElement;
+		expect(within(landed).getByText('Join our webinar')).toBeInTheDocument();
+		expect(landed).toHaveAttribute('data-pulse', 'ok');
+	});
+
+	it("Move to outreach brings the row back with a note if it can't be moved", async () => {
+		const turned = inmail({ id: 8, subject: 'Join our webinar', summary: 'A webinar invite.' });
+		mount(answer({ messages: [], rejected: [turned] }), {
+			'POST /api/mail/outreach/8/restore': () => json(500, { error: 'boom' }),
+		});
+		const card = await screen.findByRole('region', { name: 'New outreach' });
+		await userEvent.click(within(card).getByText('Not outreach (1): messages the AI turned down'));
+		const move = within(card).getByRole('button', { name: 'Move to outreach' });
+		const row = move.closest('li') as HTMLElement;
+		await userEvent.click(move);
+		expect(await within(row).findByRole('alert')).toHaveTextContent("Couldn't move it. Try again.");
+		expect(row).not.toHaveAttribute('aria-hidden');
+		expect(move).toBeEnabled();
 	});
 });

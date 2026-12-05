@@ -1,6 +1,6 @@
 import { cn } from 'cn';
 import { ExternalLinkIcon, TriangleAlertIcon } from 'lucide-react';
-import { useReducedMotion } from 'motion/react';
+import { m as motion } from 'motion/react';
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router';
 import { CompanyLogo } from '@/components/CompanyLogo';
@@ -10,6 +10,7 @@ import { SectionCard } from '@/components/section-card';
 import { Button } from '@/components/ui/button';
 import { aiErrorMessage } from '@/lib/ai-errors';
 import { ApiError, api } from '@/lib/api';
+import { foldMotion, pulseClass, useFold, usePulses } from '@/lib/fold';
 import { getSettings } from '@/lib/settings';
 import type { PipelineDuplicate } from '../../../shared/api';
 import type {
@@ -124,28 +125,48 @@ type RowState =
 	| { kind: 'conflict'; duplicates: PipelineDuplicate[] }
 	| { kind: 'error'; text: string; settingsLink: boolean };
 
+/** What a row tells its list as a save or dismiss goes through. */
+type RowMoves = {
+	/** It starts leaving, before the server answers. `queue`: it leaves the queue (a dismiss). */
+	onLeave: (id: number, queue: boolean) => void;
+	/** It couldn't be saved: it comes back. */
+	onStay: (id: number) => void;
+	/** Dismissed or saved as a job: it goes, then `then` runs. */
+	onGone: (id: number, then?: () => void) => void;
+	/** Saved for later: it goes to Look at later, then `then` runs. */
+	onLater: (m: MatchItem, then?: () => void) => void;
+	onDraft: (r: MatchSaveResponse) => void;
+};
+
 function MatchRow({
 	m,
 	showSeen,
 	later,
+	onLeave,
+	onStay,
 	onGone,
 	onLater,
 	onDraft,
 	onUndo,
 	target,
 	leaving,
-}: {
+	out,
+	still,
+	pulse,
+}: RowMoves & {
 	m: MatchItem;
 	showSeen: boolean;
 	/** True in Look at later: Open runs the AI read; otherwise Save sends it there. */
 	later: boolean;
-	onGone: (id: number) => void;
-	onLater: (m: MatchItem) => void;
-	onDraft: (r: MatchSaveResponse) => void;
 	onUndo: (u: Omit<Undo, 'section'>) => void;
 	target: boolean;
 	/** Sliding out this way (the last row, before the tally). */
 	leaving?: Leaving['dir'];
+	/** Folding away: saved or dismissed, the server not yet heard from. */
+	out: boolean;
+	still: boolean;
+	/** Just landed here (saved for later, or undone): flashes once. */
+	pulse: boolean;
 }) {
 	const [showBreakdown, setShowBreakdown] = useState(false);
 	const titleId = useId();
@@ -160,7 +181,8 @@ function MatchRow({
 		return () => clearTimeout(t);
 	}, [target]);
 	const [state, setState] = useState<RowState>({ kind: 'idle' });
-	const busy = state.kind === 'busy';
+	// Waiting on the AI read (Open), or already on its way out.
+	const busy = state.kind === 'busy' || out || leaving !== undefined;
 
 	async function save(force: boolean) {
 		setState({ kind: 'busy' });
@@ -192,30 +214,40 @@ function MatchRow({
 		}
 	}
 
+	// Save for later and Dismiss leave at once; a failure brings the row back with a note. The
+	// Undo bar shows once the row is out.
 	async function saveForLater(swiped = false) {
-		setState({ kind: 'busy' });
+		setState({ kind: 'idle' });
+		onLeave(m.id, false);
 		try {
 			await api.send('POST', `/api/matches/${m.id}/later`);
-			onLater({ ...m, state: 'later' });
-			if (swiped) onUndo({ kind: 'later', item: m, from: 'new' });
 		} catch {
+			onStay(m.id);
 			setState({
 				kind: 'error',
 				text: "Couldn't save it for later. Try again.",
 				settingsLink: false,
 			});
+			return;
 		}
+		onLater({ ...m, state: 'later' }, () => {
+			if (swiped) onUndo({ kind: 'later', item: m, from: 'new' });
+		});
 	}
 
 	async function dismiss(swiped = false) {
-		setState({ kind: 'busy' });
+		setState({ kind: 'idle' });
+		onLeave(m.id, true);
 		try {
 			await api.send('POST', `/api/matches/${m.id}/dismiss`);
-			onGone(m.id);
-			if (swiped) onUndo({ kind: 'dismissed', item: m, from: later ? 'later' : 'new' });
 		} catch {
+			onStay(m.id);
 			setState({ kind: 'error', text: "Couldn't dismiss it. Try again.", settingsLink: false });
+			return;
 		}
+		onGone(m.id, () => {
+			if (swiped) onUndo({ kind: 'dismissed', item: m, from: later ? 'later' : 'new' });
+		});
 	}
 
 	// Swipe right saves (not in Look at later, where Open is the action); left dismisses.
@@ -241,13 +273,18 @@ function MatchRow({
 		.join(' · ');
 
 	return (
-		<li
+		<motion.li
 			ref={rowRef}
 			id={`match-${m.id}`}
 			aria-labelledby={titleId}
+			{...foldMotion(out, still)}
 			data-highlighted={highlight || undefined}
 			data-leaving={leaving}
-			className="group relative touch-pan-y touch-pinch-zoom scroll-mt-20 overflow-hidden"
+			data-pulse={pulse ? 'ok' : undefined}
+			className={cn(
+				'group relative touch-pan-y touch-pinch-zoom scroll-mt-20 overflow-hidden',
+				pulse && pulseClass,
+			)}
 		>
 			{dx !== 0 && (
 				<div
@@ -394,7 +431,7 @@ function MatchRow({
 					</p>
 				)}
 			</div>
-		</li>
+		</motion.li>
 	);
 }
 
@@ -410,14 +447,15 @@ function MatchSection({
 	onMore,
 	loading = false,
 	failed = false,
-	onGone,
-	onLater,
-	onDraft,
 	onUndo,
 	target,
 	leaving,
+	folding,
+	pulsing,
+	still,
 	gen,
-}: {
+	...moves
+}: RowMoves & {
 	name: ReviewSectionName;
 	title: string;
 	info?: string;
@@ -428,12 +466,13 @@ function MatchSection({
 	onMore?: () => void;
 	loading?: boolean;
 	failed?: boolean;
-	onGone: (id: number) => void;
-	onLater: (m: MatchItem) => void;
-	onDraft: (r: MatchSaveResponse) => void;
 	onUndo: (u: Undo) => void;
 	target: number | null;
 	leaving: Leaving | null;
+	/** Rows folding away while their save or dismiss goes through. */
+	folding: ReadonlySet<number>;
+	pulsing: (id: number) => boolean;
+	still: boolean;
 	/** Which /review answer the rows came from: a new one (a filter change) shows the first few again. */
 	gen: number;
 }) {
@@ -477,12 +516,13 @@ function MatchSection({
 					m={m}
 					showSeen={showSeen}
 					later={later}
-					onGone={onGone}
-					onLater={onLater}
-					onDraft={onDraft}
+					{...moves}
 					onUndo={(u) => onUndo({ ...u, section: name })}
 					target={m.id === target}
 					leaving={leaving?.id === m.id ? leaving.dir : undefined}
+					out={folding.has(m.id)}
+					still={still}
+					pulse={pulsing(m.id)}
 				/>
 			))}
 		</ul>
@@ -624,8 +664,13 @@ export function MatchList() {
 	const [undoFailed, setUndoFailed] = useState(false);
 	const empty = data ? data.matched === 0 && data.sections.later.matched === 0 : false;
 	const cleared = useCleared(data, empty, review.filtering);
-	const still = useReducedMotion() ?? false;
+	// A saved or dismissed row leaves at once and comes back if the server says no.
+	const rows = useFold<number>();
+	const { still } = rows;
+	const { pulsing, pulse } = usePulses<number>();
 	const [leaving, setLeaving] = useState<Leaving | null>(null);
+	// The sliding row and when it started, read after the save answers (past the render that set it).
+	const sliding = useRef<{ id: number; at: number } | null>(null);
 	const leaveTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
 	useEffect(() => () => clearTimeout(leaveTimer.current), []);
 
@@ -650,32 +695,54 @@ export function MatchList() {
 	if (review.error && !data) return <LoadError what="matches" onRetry={review.retry} />;
 	if (!data) return <Loading />;
 
-	// A row gone by a save or dismiss is their decision; the queue may now be cleared. The last one
-	// slides out first (spec §4.2), then goes, and the tally rises in its place.
-	const gone = (id: number, dir: Leaving['dir'] = 'left') => {
-		const out = () => {
+	// A row starts leaving as the save or dismiss is sent. The queue's last one slides out (spec
+	// §4.2), so the tally can rise in its place; the rest fold shut.
+	const leave = (id: number, queue: boolean, dir: Leaving['dir'] = 'left') => {
+		const last = queue && !review.filtering && data.matched + data.sections.later.matched === 1;
+		if (!last || still) return rows.fold(id);
+		clearTimeout(leaveTimer.current);
+		sliding.current = { id, at: Date.now() };
+		setLeaving({ id, dir });
+	};
+	const stay = (id: number) => {
+		if (sliding.current?.id === id) {
+			sliding.current = null;
+			setLeaving(null);
+		}
+		rows.unfold(id);
+	};
+	// The server took it: `drop` takes the row out once its slide or fold has played.
+	const done = (id: number, drop: () => void) => {
+		const slide = sliding.current;
+		if (slide?.id !== id) return rows.gone(id, drop);
+		clearTimeout(leaveTimer.current);
+		leaveTimer.current = setTimeout(
+			() => {
+				sliding.current = null;
+				setLeaving(null);
+				drop();
+			},
+			Math.max(0, LEAVE_MS - (Date.now() - slide.at)),
+		);
+	};
+	// A row gone by a save or dismiss is their decision; the queue may now be cleared.
+	const gone = (id: number, then?: () => void) =>
+		done(id, () => {
 			cleared.decide();
 			move(id);
-		};
-		const last = !review.filtering && data.matched + data.sections.later.matched === 1;
-		if (!last || still) return out();
-		clearTimeout(leaveTimer.current);
-		setLeaving({ id, dir });
-		leaveTimer.current = setTimeout(() => {
-			setLeaving(null);
-			out();
-		}, LEAVE_MS);
-	};
-	const toLater = (m: MatchItem) => move(m.id, { section: 'later', item: m });
+			then?.();
+		});
+	// Saved for later: it flashes as it lands in Look at later.
+	const toLater = (m: MatchItem, then?: () => void) =>
+		done(m.id, () => {
+			move(m.id, { section: 'later', item: m });
+			pulse(m.id);
+			then?.();
+		});
 	async function undoLast() {
 		if (!undo) return;
 		const { kind, item, from, section } = undo;
 		setUndo(null);
-		// Undone while still sliding out: it stays.
-		if (leaving?.id === item.id) {
-			clearTimeout(leaveTimer.current);
-			setLeaving(null);
-		}
 		try {
 			await api.send('POST', `/api/matches/${item.id}/${from === 'later' ? 'later' : 'new'}`);
 		} catch {
@@ -688,6 +755,7 @@ export function MatchList() {
 			{ section, item: { ...item, state: from === 'later' ? 'later' : 'new' } },
 			kind === 'later' ? 'later' : undefined,
 		);
+		pulse(item.id);
 	}
 	const clear = () => {
 		review.changeChips([]);
@@ -695,12 +763,17 @@ export function MatchList() {
 	};
 	const { later, watched, today, earlier } = data.sections;
 	const common = {
+		onLeave: leave,
+		onStay: stay,
 		onGone: gone,
 		onLater: toLater,
 		onDraft: setDraft,
 		onUndo: setUndo,
 		target,
 		leaving,
+		folding: rows.leaving,
+		pulsing,
+		still,
 		gen: data.gen,
 	};
 	const paging = (name: PagedSection) => ({
@@ -815,7 +888,11 @@ export function MatchList() {
 				open={draft !== null}
 				initial=""
 				fromMatch={draft ?? undefined}
-				onSaved={() => draft && gone(draft.matchId, 'right')}
+				onSaved={() => {
+					if (!draft) return;
+					leave(draft.matchId, true, 'right');
+					gone(draft.matchId);
+				}}
 				onOpenChange={(o) => {
 					if (!o) setDraft(null);
 				}}
