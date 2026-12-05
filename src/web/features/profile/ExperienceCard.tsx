@@ -1,3 +1,4 @@
+import { cn } from 'cn';
 import { ArrowRightLeftIcon, CheckIcon, PencilIcon, PlusIcon } from 'lucide-react';
 import { useState } from 'react';
 import { RowActions } from '@/components/row-actions';
@@ -193,23 +194,29 @@ export function ExperienceCard({
 							</div>
 							<RowActions name={factLabel(role)} compact actions={editDelete(role, handlers)} />
 						</div>
-						<ul
-							aria-label={`Bullets under ${factLabel(role)}`}
-							className="divide-y divide-dotted divide-border/80 pb-g8 pl-g34"
-						>
+						<ul aria-label={`Bullets under ${factLabel(role)}`} className="pb-g8 pl-g34">
 							{facts
 								.filter((b) => b.kind === 'bullet' && b.parentId === role.id)
-								.map((b) => (
+								.map((b, i) => (
 									<Fact
 										key={b.id}
 										id={b.id}
 										as="li"
-										// A margin, not padding, so the divider stops where the text does.
-										className="group mr-g21 flex items-center gap-g8 py-g5"
+										className="group mr-g21 flex items-center gap-g8"
 									>
-										<span className="min-w-0 flex-1 text-body">{b.text}</span>
-										{dot(b)}
-										{b.base ? <OnResume /> : role.base && <Swap />}
+										{/* The divider sits on the text and its pills, so it stops at the On resume pill
+										    and never runs under the row's actions. */}
+										<div
+											data-bullet-text
+											className={cn(
+												'flex min-w-0 flex-1 items-center gap-g8 py-g5',
+												i > 0 && 'border-muted-foreground/40 border-t border-dotted',
+											)}
+										>
+											<span className="min-w-0 flex-1 text-body">{b.text}</span>
+											{dot(b)}
+											{b.base ? <OnResume /> : role.base && <Swap />}
+										</div>
 										<RowActions
 											name={factLabel(b)}
 											actions={[
