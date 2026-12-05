@@ -195,7 +195,7 @@ export function ExperienceCard({
 						</div>
 						<ul
 							aria-label={`Bullets under ${factLabel(role)}`}
-							className="divide-y divide-border/50 pb-g8 pl-g34"
+							className="divide-y divide-dotted divide-border/80 pb-g8 pl-g34"
 						>
 							{facts
 								.filter((b) => b.kind === 'bullet' && b.parentId === role.id)
