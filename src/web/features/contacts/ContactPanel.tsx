@@ -1,6 +1,6 @@
 import { ClipboardPasteIcon, MergeIcon, Trash2Icon } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
-import { useSearchParams } from 'react-router';
+import { useLocation, useSearchParams } from 'react-router';
 import { CompanyLogo } from '@/components/CompanyLogo';
 import { capitalize, Field, shortDate } from '@/components/form';
 import { LoadError, Loading } from '@/components/load-error';
@@ -67,6 +67,7 @@ export function ContactPanel({
 	const [deleting, setDeleting] = useState(false);
 	// The open tab lives in ?tab=, so a reload comes back to it; the page clears it on close.
 	const [params, setParams] = useSearchParams();
+	const location = useLocation();
 	const tab = TABS.find((t) => t === params.get('tab')) ?? 'overview';
 	const pick = (t: string) =>
 		setParams(
@@ -76,7 +77,8 @@ export function ContactPanel({
 				else next.set('tab', t);
 				return next;
 			},
-			{ replace: true },
+			// Keeps the entry's state: whether the panel was opened from the list, so Back closes it.
+			{ replace: true, state: location.state },
 		);
 	// Tabs stay mounted once seen (hidden when not shown), so typing survives a tab switch.
 	const [seen, setSeen] = useState(() => new Set<string>([tab]));
