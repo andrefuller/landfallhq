@@ -145,24 +145,24 @@
 	}
 }
 
-/* Opening a job: its Pipeline row grows into the job's page, and ← Pipeline shrinks it back
-   (useJobMorph). The box grows; its contents stay at their own size, pinned top-left and clipped
-   to the box as it grows, so text never stretches. The row's snapshot fades out quickly. Opening a
-   job is frequent, so it stays at 250 ms, like the app's other small motions. With Reduce Motion
-   on, no transition starts at all. */
-::view-transition-group(job-page) {
-	animation-duration: 250ms;
-	animation-timing-function: ease-out;
+/* Opening a job: its Pipeline row grows into the job's page, and ← Pipeline or Back shrinks it
+   back (useJobMorph). The box grows; its contents stay at their own size, pinned top-left and
+   clipped to the box as it grows, so text never stretches. 350 ms on a long, soft ease-out: quick
+   to start, settling gently. The row and the page cross-fade over the same time, so neither
+   blinks; the list behind them fades on the same curve. With Reduce Motion on, no transition
+   starts at all. */
+::view-transition-group(job-page),
+::view-transition-old(job-page),
+::view-transition-new(job-page),
+::view-transition-group(root),
+::view-transition-old(root),
+::view-transition-new(root) {
+	animation-duration: 350ms;
+	animation-timing-function: cubic-bezier(0.2, 0, 0, 1);
 }
 ::view-transition-old(job-page),
 ::view-transition-new(job-page) {
 	height: 100%;
 	object-fit: none;
 	object-position: left top;
-}
-::view-transition-old(job-page) {
-	animation-duration: 120ms;
-}
-::view-transition-group(root) {
-	animation-duration: 250ms;
 }

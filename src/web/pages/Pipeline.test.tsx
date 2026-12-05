@@ -219,6 +219,46 @@ describe('growing a row into its job page', () => {
 		expect(screen.getByRole('button', { name: /^Staff Engineer/ })).toHaveFocus();
 	});
 
+	const backAt = (entries: string[]) =>
+		render(
+			<MemoryRouter initialEntries={entries} initialIndex={entries.length - 1}>
+				<Pipeline />
+				<History />
+			</MemoryRouter>,
+		);
+
+	it("the browser's Back shrinks the page back into its row too", async () => {
+		const { start, seen } = fakeViewTransitions();
+		mockApi([job(1, 'Staff Engineer', applied), job(2, 'Other Job', applied)]);
+		backAt(['/', '/pipeline']);
+		await userEvent.click(await screen.findByRole('button', { name: /^Staff Engineer/ }));
+		await screen.findByRole('article', { name: 'Staff Engineer' });
+		await waitFor(() => expect(seen[0]?.new).toEqual(['article']));
+
+		await userEvent.click(screen.getByRole('button', { name: 'Browser back' }));
+		await screen.findByRole('heading', { name: 'Pipeline' });
+		expect(start).toHaveBeenCalledTimes(2);
+		// The page was still up when the browser captured the old view; the row has the name after.
+		await waitFor(() => expect(seen[1]).toEqual({ old: ['article'], new: ['li#1'] }));
+		expect(screen.getByTestId('at')).toHaveTextContent(/^\/pipeline$/);
+		await waitFor(() => expect(morphing()).toEqual([]));
+		expect(screen.queryByRole('article')).toBeNull();
+		expect(screen.getByRole('button', { name: /^Staff Engineer/ })).toHaveFocus();
+	});
+
+	it('Back with Reduce Motion on shows the list at once, with no transition', async () => {
+		motion.still = true;
+		const { start } = fakeViewTransitions();
+		mockApi([job(1, 'Staff Engineer', applied)]);
+		backAt(['/', '/pipeline']);
+		await userEvent.click(await screen.findByRole('button', { name: /^Staff Engineer/ }));
+		await screen.findByRole('article', { name: 'Staff Engineer' });
+		await userEvent.click(screen.getByRole('button', { name: 'Browser back' }));
+		await screen.findByRole('heading', { name: 'Pipeline' });
+		expect(screen.queryByRole('article')).toBeNull();
+		expect(start).not.toHaveBeenCalled();
+	});
+
 	it('with Reduce Motion on, the job just opens: no transition, focus still on its title', async () => {
 		motion.still = true;
 		const { start } = fakeViewTransitions();
