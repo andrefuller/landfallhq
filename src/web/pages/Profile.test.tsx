@@ -151,7 +151,7 @@ describe('Profile', () => {
 		});
 		renderPage();
 		const list = await screen.findByRole('list', { name: /^Bullets under/ });
-		expect(list).toHaveClass('divide-y', 'divide-border/50');
+		expect(list).toHaveClass('divide-y', 'divide-dotted', 'divide-border/80');
 		for (const li of within(list).getAllByRole('listitem')) {
 			expect(li).toHaveClass('mr-g21');
 			expect(li).not.toHaveClass('pr-g21');
