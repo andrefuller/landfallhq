@@ -372,7 +372,9 @@ export function Pipeline() {
 	const pruned = useRef(false);
 	// Links (the paste flow, duplicate notices) may name a job: /pipeline?job=7, or ask to add: ?add=1.
 	const [params, setParams] = useSearchParams();
-	const selectedJobId = Number(params.get('job')) || null;
+	// The job on screen: the address's, except while the browser's Back shrinks it into its row.
+	const morph = useJobMorph(Number(params.get('job')) || null);
+	const selectedJobId = morph.shown;
 	const navigate = useNavigate();
 	const location = useLocation();
 	// A job opens as a page of its own: opening it from the list adds a history entry, so the
@@ -538,8 +540,6 @@ export function Pipeline() {
 		listScroll.current = null;
 		window.scrollTo?.(0, y);
 	}, [selectedJobId]);
-	// Opening a job grows its row into the page, and ← Pipeline shrinks it back (after the scroll above).
-	const morph = useJobMorph(selectedJobId);
 
 	const wantsAdd = params.get('add') === '1';
 	useEffect(() => {
