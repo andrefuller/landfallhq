@@ -720,6 +720,7 @@ export function Pipeline() {
 						status={selectedJob && jobStatus(selectedJob)}
 						onClose={() => morph.close(selectedJobId, closeJob)}
 						onChanged={refreshJobs}
+						onReady={morph.ready}
 					/>
 				) : (
 					<>

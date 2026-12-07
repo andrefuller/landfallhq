@@ -9,6 +9,8 @@ const job: RowMorph = {
 	// The page has no focus of its own: its title takes it.
 	focusOpened: () =>
 		document.querySelector<HTMLElement>('article h1')?.focus({ preventScroll: true }),
+	// The page loads the job itself: the row grows into the loaded page, not "Loading…".
+	waitsForReady: true,
 };
 
 /**

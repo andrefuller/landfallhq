@@ -71,6 +71,7 @@ export function JobPanel({
 	status,
 	onClose,
 	onChanged,
+	onReady,
 }: {
 	jobId: number;
 	timeZone: string;
@@ -79,6 +80,8 @@ export function JobPanel({
 	status?: ReactNode;
 	onClose: () => void;
 	onChanged: () => void;
+	/** The job has loaded and drawn (or failed to load): what opened it can show it now. */
+	onReady?: (jobId: number) => void;
 }) {
 	const titleId = useId();
 	const [job, setJob] = useState<JobDetail | null>(null);
@@ -195,6 +198,14 @@ export function JobPanel({
 	useEffect(() => {
 		void load();
 	}, [load]);
+
+	// Runs after the loaded job (or the error) is in the page, so a morph captures the real page.
+	const loaded = error || job?.id === jobId;
+	const readyRef = useRef(onReady);
+	readyRef.current = onReady;
+	useEffect(() => {
+		if (loaded) readyRef.current?.(jobId);
+	}, [loaded, jobId]);
 
 	// Check on open: what you sent from Gmail lately, then the job again if that changed anything.
 	useEffect(() => {
