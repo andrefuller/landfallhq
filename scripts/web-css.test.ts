@@ -117,6 +117,35 @@ describe('Reduce Motion', () => {
 	}, 30_000);
 });
 
+/** The CSS before `at`: how many blocks are still open there (0: at the top level, in no layer). */
+const depthAt = (css: string, at: number) => {
+	const before = css.slice(0, at);
+	return before.split('{').length - before.split('}').length;
+};
+
+describe("the page keeps its scrollbar's room", () => {
+	let css = '';
+	beforeAll(async () => {
+		css = await build([]);
+	}, 30_000);
+
+	it('always, so pages that scroll and ones that do not are the same width', () => {
+		const at = css.search(/(^|\n)html\s*\{[^}]*scrollbar-gutter:\s*stable/);
+		expect(at).toBeGreaterThanOrEqual(0);
+		expect(depthAt(css, at + 1)).toBe(0);
+	});
+
+	it("drops the scroll lock's make-up margin, so opening a panel does not shift the page", () => {
+		const at = css.search(
+			/html body\[data-scroll-locked\]\s*\{[^}]*margin-right:\s*0\s*!important/,
+		);
+		expect(at).toBeGreaterThanOrEqual(0);
+		// In no layer, like the lock's own rule, so it wins on specificity: html body[attr] beats
+		// body[attr].
+		expect(depthAt(css, at)).toBe(0);
+	});
+});
+
 describe('every animation class in the UI components has CSS behind it', () => {
 	const files = readdirSync(ui)
 		.filter((f) => f.endsWith('.tsx') && !f.includes('.test.'))

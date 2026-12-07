@@ -147,6 +147,22 @@
 	}
 }
 
+/* Room for the page's scrollbar is always kept, so a page short enough not to scroll sits at the
+   same width as one that does: switching between them doesn't shift everything sideways (with
+   always-shown scrollbars; overlay scrollbars take no room either way). */
+html {
+	scrollbar-gutter: stable;
+}
+
+/* An open side panel or dialog locks the page's scroll, and its lock (react-remove-scroll-bar)
+   adds the scrollbar's width as a right margin to make up for the scrollbar going. With its room
+   kept, nothing goes, so that margin would push the page left instead: drop it. Outside any
+   layer and more specific than the lock's own rule, so this wins. */
+html body[data-scroll-locked] {
+	/* biome-ignore lint/complexity/noImportantStyles: the lock's margin is !important itself. */
+	margin-right: 0 !important;
+}
+
 /* With Reduce Motion on, side panels, dialogs, menus and selects appear and go without sliding,
    fading or zooming (tw-animate-css). Outside any layer, this wins over the animate-in utilities. */
 @media (prefers-reduced-motion: reduce) {
