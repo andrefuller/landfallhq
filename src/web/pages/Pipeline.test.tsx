@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter, useLocation, useNavigate } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { JobListItem, StatusRow } from '../../shared/api';
+import { PREFETCH_FRESH_MS } from '../features/jobs/prefetch';
 import { JOB_MORPH } from '../features/jobs/useJobMorph';
 import { Announcer } from '../features/moments/announce';
 import { OFFER_MS } from '../features/moments/FlagRaised';
@@ -206,10 +207,10 @@ function fakeViewTransitions() {
 }
 
 /**
- * Holds the job's own GET until `release()`, as a slow server would; the rest answers as before.
+ * Holds one GET until `release()`, as a slow server would; the rest answers as before.
  * `fail`: the held answer is an error.
  */
-function holdJob(id: number) {
+function hold(url: string) {
 	const answer = vi.mocked(fetch).getMockImplementation();
 	let release: () => void = () => {};
 	const held = new Promise<void>((r) => {
@@ -217,7 +218,7 @@ function holdJob(id: number) {
 	});
 	let failing = false;
 	vi.mocked(fetch).mockImplementation(async (input, init) => {
-		if (String(input) === `/api/jobs/${id}` && (init?.method ?? 'GET') === 'GET') {
+		if (String(input) === url && (init?.method ?? 'GET') === 'GET') {
 			await held;
 			if (failing) return new Response(null, { status: 500 });
 		}
@@ -307,7 +308,7 @@ describe('growing a row into its job page', () => {
 	it('the row grows into the loaded page, not its "Loading…" state', async () => {
 		const { seen, pages } = fakeViewTransitions();
 		mockApi([job(1, 'Staff Engineer', applied)]);
-		const slow = holdJob(1);
+		const slow = hold('/api/jobs/1');
 		mount();
 		await userEvent.click(await screen.findByRole('button', { name: /^Staff Engineer/ }));
 		// The page is up, loading: the browser hasn't captured the new view yet.
@@ -330,7 +331,7 @@ describe('growing a row into its job page', () => {
 		await screen.findByRole('article', { name: 'Staff Engineer' });
 		await userEvent.click(screen.getByRole('button', { name: 'Browser back' }));
 		await screen.findByRole('heading', { name: 'Pipeline' });
-		const slow = holdJob(1);
+		const slow = hold('/api/jobs/1');
 		await userEvent.click(screen.getByRole('button', { name: 'Browser forward' }));
 		await act(async () => new Promise((r) => setTimeout(r, 200)));
 		expect(pages).toHaveLength(2);
@@ -341,7 +342,7 @@ describe('growing a row into its job page', () => {
 	it('a job that fails to load is captured with its error, without waiting out the cap', async () => {
 		const { pages } = fakeViewTransitions();
 		mockApi([job(1, 'Staff Engineer', applied)]);
-		const slow = holdJob(1);
+		const slow = hold('/api/jobs/1');
 		mount();
 		await userEvent.click(await screen.findByRole('button', { name: /^Staff Engineer/ }));
 		await screen.findByRole('article');
@@ -358,7 +359,7 @@ describe('growing a row into its job page', () => {
 	it(`a job slower than ${MORPH_WAIT_MS} ms still opens: the morph stops waiting at the cap`, async () => {
 		const { pages } = fakeViewTransitions();
 		mockApi([job(1, 'Staff Engineer', applied)]);
-		const slow = holdJob(1);
+		const slow = hold('/api/jobs/1');
 		mount();
 		await userEvent.click(await screen.findByRole('button', { name: /^Staff Engineer/ }));
 		await waitFor(() => expect(pages).toEqual(['Loading…']), { timeout: MORPH_WAIT_MS + 500 });
@@ -366,6 +367,56 @@ describe('growing a row into its job page', () => {
 		expect(
 			await screen.findByRole('heading', { level: 1, name: 'Staff Engineer' }),
 		).toBeInTheDocument();
+	});
+
+	it("doesn't wait for the job's interviews: they fill in after the morph", async () => {
+		const { pages } = fakeViewTransitions();
+		mockApi([job(1, 'Staff Engineer', applied)]);
+		const slow = hold('/api/jobs/1/interviews');
+		mount();
+		await userEvent.click(await screen.findByRole('button', { name: /^Staff Engineer/ }));
+		// The job is drawn and captured while its interviews are still out.
+		await waitFor(() => expect(pages).toEqual(['Staff Engineer']));
+		slow.release();
+		await screen.findByRole('article', { name: 'Staff Engineer' });
+	});
+
+	/** The GETs of one job's own detail so far. */
+	const jobReads = (id: number) =>
+		vi
+			.mocked(fetch)
+			.mock.calls.filter(
+				([url, init]) => String(url) === `/api/jobs/${id}` && (init?.method ?? 'GET') === 'GET',
+			).length;
+
+	it('pressing a row starts loading its job, and the page uses that read', async () => {
+		fakeViewTransitions();
+		mockApi([job(1, 'Staff Engineer', applied)]);
+		mount();
+		const row = await screen.findByRole('button', { name: /^Staff Engineer/ });
+		fireEvent.pointerDown(row);
+		// Asked for as the press begins, before the click lands.
+		expect(jobReads(1)).toBe(1);
+		await userEvent.click(row);
+		await screen.findByRole('heading', { level: 1, name: 'Staff Engineer' });
+		expect(jobReads(1)).toBe(1);
+	});
+
+	it('a press long before the click (or a save since) reads the job again', async () => {
+		vi.useFakeTimers({ shouldAdvanceTime: true });
+		try {
+			fakeViewTransitions();
+			mockApi([job(1, 'Staff Engineer', applied)]);
+			mount();
+			const row = await screen.findByRole('button', { name: /^Staff Engineer/ });
+			fireEvent.pointerDown(row);
+			await act(async () => vi.advanceTimersByTime(PREFETCH_FRESH_MS + 1));
+			fireEvent.click(row);
+			await screen.findByRole('heading', { level: 1, name: 'Staff Engineer' });
+			expect(jobReads(1)).toBe(2);
+		} finally {
+			vi.useRealTimers();
+		}
 	});
 
 	it('Forward with Reduce Motion on shows the job at once, with no transition', async () => {
