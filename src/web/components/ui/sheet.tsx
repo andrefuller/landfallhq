@@ -5,6 +5,9 @@ import { XIcon } from 'lucide-react';
 import { Dialog as SheetPrimitive } from 'radix-ui';
 import type * as React from 'react';
 
+/** How long a side panel takes to slide out: the `data-[state=closed]:duration-150` below. */
+export const SHEET_OUT_MS = 150;
+
 function Sheet({ ...props }: React.ComponentProps<typeof SheetPrimitive.Root>) {
 	return <SheetPrimitive.Root data-slot="sheet" {...props} />;
 }

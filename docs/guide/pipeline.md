@@ -62,7 +62,7 @@ Opening a job from the list (or going Forward to it in the browser) grows its ro
 - People whose jobs are all closed are hidden until you turn on **Show people from closed jobs (n)**.
 - **Add contact** suggests fixes for common email typos (gmial.com, .con) and refuses addresses that aren't emails.
 - A contact you added or changed flashes green in the list when you close their panel, so you can see where they landed.
-- A contact's panel slides in from the side. The browser's Back button closes it and Forward reopens it; when it closes, focus goes back to their row.
+- A contact's panel slides in from the side, and back out when it closes. The browser's Back button closes it and Forward reopens it; when it closes, focus goes back to their row.
 
 <details>
 <summary><b>Merge and delete contacts</b></summary>

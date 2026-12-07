@@ -1,6 +1,6 @@
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
-import { Sheet, SheetContent, SheetTitle } from './sheet';
+import { SHEET_OUT_MS, Sheet, SheetContent, SheetTitle } from './sheet';
 
 describe('Sheet', () => {
 	it('every side panel slides in quickly, in 200 ms, and out in 150 ms, easing out', () => {
@@ -19,5 +19,7 @@ describe('Sheet', () => {
 			'ease-out',
 		);
 		expect(panel).not.toHaveClass('data-[state=open]:duration-500', 'ease-in-out');
+		// What pages wait for before letting a closed panel go matches the slide's own length.
+		expect(panel).toHaveClass(`data-[state=closed]:duration-${SHEET_OUT_MS}`);
 	});
 });
