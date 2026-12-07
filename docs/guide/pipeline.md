@@ -4,7 +4,7 @@
 
 The pipeline is the list of every job you track, grouped by status. Each job opens as its own page. On the left are the job's emails waiting for your OK (**From your email**), above its tabs: Overview, People, Activity, Interviews and Tasks. On the right is what to do next: status, **Tailor**, and the **From a message** card with **Update from text or PDF** and **Paste a thread**. To log a call or email yourself, use the **Activity** tab. On a narrower screen the two stack, the job first, and the status moves up under the job title. **← Pipeline** goes back to the list.
 
-Opening a job from the list (or going Forward to it in the browser) grows its row into the job's page, and **← Pipeline** or the browser's Back button shrinks the page back into the row. The job's title takes focus when it opens, and its row when you come back. With Reduce Motion on, or in a browser without view transitions, the page just switches.
+Opening a job from the list (or going Forward to it in the browser) grows its row into the job's page once the job has loaded (or after a second, if it's slow), and **← Pipeline** or the browser's Back button shrinks the page back into the row. The job's title takes focus when it opens, and its row when you come back. With Reduce Motion on, or in a browser without view transitions, the page just switches.
 
 - Jobs are sorted by last real contact, most recent first: the latest logged call, email, message or meeting (not a note), the application date, or an interview that has happened. With none, the job counts from the day it was added. Today's quiet list uses the same rule.
 - Jobs in end statuses (Rejected, Withdrawn, Ghosted, Accepted) are hidden until you turn on **Show closed (n)**.

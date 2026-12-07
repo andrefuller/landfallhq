@@ -16,6 +16,11 @@ export type RowMorph = {
 	row: (id: number) => HTMLElement | null;
 	/** Puts focus in the opened view, when it doesn't take focus itself (a dialog does). */
 	focusOpened?: () => void;
+	/**
+	 * The opened view loads its own content: opening waits for it to call `ready(id)` (within
+	 * MORPH_WAIT_MS), so the row grows into the real view, not its loading state.
+	 */
+	waitsForReady?: boolean;
 };
 
 /**
@@ -31,7 +36,10 @@ export type RowMorph = {
  * captures it, then gives way to the other inside the transition. `morphs`: opening and closing
  * play as a morph, so what opens should skip its own entrance animation.
  */
-export function useRowMorph(url: number | null, { name, row, focusOpened }: RowMorph) {
+export function useRowMorph(
+	url: number | null,
+	{ name, row, focusOpened, waitsForReady = false }: RowMorph,
+) {
 	const still = useReducedMotion() ?? false;
 	const [shown, setShown] = useState(url);
 	// The address a morph of ours is changing to (undefined: none): that change shows at once.
@@ -51,21 +59,40 @@ export function useRowMorph(url: number | null, { name, row, focusOpened }: RowM
 		else setShown(url);
 	}
 
-	const waiting = useRef<{ want: number | null; done: () => void } | null>(null);
+	// What the morph waits for before the browser captures the new view: the view on screen, and
+	// (opening a view that loads its own content) that view saying it's ready.
+	const waiting = useRef<{
+		want: number | null;
+		shown: boolean;
+		ready: boolean;
+		done: () => void;
+	} | null>(null);
+	const settle = useCallback(() => {
+		const w = waiting.current;
+		if (w?.shown && w.ready) {
+			waiting.current = null;
+			w.done();
+		}
+	}, []);
 	// The promise settles after the whole commit's effects, so the list's scroll is back by then.
 	useEffect(() => {
 		const w = waiting.current;
 		if (w && w.want === shown) {
-			waiting.current = null;
-			w.done();
+			w.shown = true;
+			settle();
 		}
-	}, [shown]);
+	}, [shown, settle]);
 
 	const morph = useCallback(
 		(id: number, opening: boolean, change: () => void) => {
 			const shows = () =>
 				new Promise<void>((resolve) => {
-					waiting.current = { want: opening ? id : null, done: resolve };
+					waiting.current = {
+						want: opening ? id : null,
+						shown: false,
+						ready: !(opening && waitsForReady),
+						done: resolve,
+					};
 					setTimeout(resolve, MORPH_WAIT_MS);
 				});
 			// `morphs`: inside a view transition, so back on the list the row takes the page's name.
@@ -94,7 +121,7 @@ export function useRowMorph(url: number | null, { name, row, focusOpened }: RowM
 			};
 			transition.finished.then(after, after);
 		},
-		[still, name, row, focusOpened],
+		[still, name, row, focusOpened, waitsForReady],
 	);
 
 	// The browser's Back or Forward: the old view is still up, so the browser can capture it.
@@ -108,6 +135,17 @@ export function useRowMorph(url: number | null, { name, row, focusOpened }: RowM
 	return {
 		shown,
 		morphs: !still && canMorph(),
+		/** The opened view `id` has its content (or failed to load it): the morph can capture it. */
+		ready: useCallback(
+			(id: number) => {
+				const w = waiting.current;
+				if (w && w.want === id) {
+					w.ready = true;
+					settle();
+				}
+			},
+			[settle],
+		),
 		open: useCallback(
 			(id: number, change: () => void) =>
 				morph(id, true, () => {
