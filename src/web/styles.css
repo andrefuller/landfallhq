@@ -1,4 +1,6 @@
 @import "tailwindcss";
+/* animate-in, slide-in-from-right, fade-in…: the side panels', dialogs' and menus' motion. */
+@import "tw-animate-css";
 @import "@fontsource-variable/dm-sans";
 @import "@fontsource-variable/plus-jakarta-sans";
 @import "@fontsource-variable/jetbrains-mono";
@@ -142,6 +144,14 @@
 	:focus-visible {
 		outline: 2px solid var(--accent);
 		outline-offset: 2px;
+	}
+}
+
+/* With Reduce Motion on, side panels, dialogs, menus and selects appear and go without sliding,
+   fading or zooming (tw-animate-css). Outside any layer, this wins over the animate-in utilities. */
+@media (prefers-reduced-motion: reduce) {
+	:is([data-slot$="-content"], [data-slot$="-overlay"]) {
+		animation: none;
 	}
 }
 
