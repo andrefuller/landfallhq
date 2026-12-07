@@ -1,7 +1,12 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { api } from '@/lib/api';
 import { json, mockRoutes } from '../../test-api';
-import { PREFETCH_FRESH_MS, prefetchJob, takePrefetchedJob } from './prefetch';
+import {
+	PREFETCH_FRESH_MS,
+	prefetchJob,
+	takePrefetchedCompany,
+	takePrefetchedJob,
+} from './prefetch';
 
 const detail = { id: 1, title: 'Staff Engineer' };
 
@@ -9,6 +14,7 @@ afterEach(() => {
 	vi.useRealTimers();
 	// Leave nothing behind for the next test.
 	takePrefetchedJob(1);
+	takePrefetchedCompany(1);
 });
 
 describe('prefetchJob', () => {
@@ -49,5 +55,26 @@ describe('prefetchJob', () => {
 		mockRoutes({ 'GET /api/jobs/1': () => new Response(null, { status: 500 }) });
 		prefetchJob(1);
 		await expect(takePrefetchedJob(1)).rejects.toBeTruthy();
+	});
+
+	it("reads the job's company too, which the page claims by the job's id, once", async () => {
+		const company = { id: 9, name: 'Acme' };
+		mockRoutes({ 'GET /api/jobs/1': () => detail, 'GET /api/companies/9': () => company });
+		prefetchJob(1, 9);
+		const read = takePrefetchedCompany(1);
+		expect(await read).toEqual(company);
+		expect(takePrefetchedCompany(1)).toBeNull();
+	});
+
+	it('claimed before a save, the company read stays good for the page', async () => {
+		mockRoutes({
+			'GET /api/jobs/1': () => detail,
+			'GET /api/companies/9': () => ({ id: 9 }),
+			'POST /api/mail/sync-sent': () => ({}),
+		});
+		prefetchJob(1, 9);
+		const claimed = takePrefetchedCompany(1);
+		await api.send('POST', '/api/mail/sync-sent');
+		expect(await claimed).toEqual({ id: 9 });
 	});
 });

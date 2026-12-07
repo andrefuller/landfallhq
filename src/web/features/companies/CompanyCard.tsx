@@ -56,11 +56,14 @@ const isWebUrl = (u: string) => /^https?:\/\//i.test(u);
 export function CompanyCard({
 	companyId,
 	onChanged,
+	initial,
 }: {
 	companyId: number;
 	onChanged: () => void;
+	/** The company, already read (with its job): drawn at once, without reading it again. */
+	initial?: CompanyDetail;
 }) {
-	const [co, setCo] = useState<CompanyDetail | null>(null);
+	const [co, setCo] = useState<CompanyDetail | null>(initial ?? null);
 	const [editing, setEditing] = useState<Editable | null>(null);
 	const [suggestions, setSuggestions] = useState<Suggestion[] | null>(null);
 	const [busy, setBusy] = useState(false);
@@ -80,6 +83,8 @@ export function CompanyCard({
 	const [loadTry, setLoadTry] = useState(0);
 	// biome-ignore lint/correctness/useExhaustiveDependencies: loadTry reads again after a failure
 	useEffect(() => {
+		// Handed over already read: nothing to read, unless Try again asks.
+		if (initial && loadTry === 0) return;
 		let live = true;
 		setLoadFailed(false);
 		api.get<CompanyDetail>(`/api/companies/${companyId}`).then(
