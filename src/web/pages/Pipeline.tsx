@@ -282,7 +282,7 @@ function JobRow({
 				type="button"
 				aria-pressed={selected}
 				// The job starts loading as the press begins, so its page is often ready by the click.
-				onPointerDown={() => prefetchJob(job.id)}
+				onPointerDown={() => prefetchJob(job.id, job.company.id)}
 				onClick={() => onSelect(job.id)}
 				className="flex min-h-11 min-w-0 basis-full items-center gap-g13 text-left md:basis-auto md:flex-1"
 			>

@@ -24,6 +24,7 @@ import { api } from '@/lib/api';
 import { getGoogleStatus } from '@/lib/shared-read';
 import { useSplit } from '@/lib/use-split';
 import type {
+	CompanyDetail,
 	InterviewRow,
 	JobDetail,
 	JobInterviews,
@@ -46,7 +47,7 @@ import { DeleteJobDialog } from './DeleteJobDialog';
 import { FitPanel } from './FitPanel';
 import { Interviews } from './InterviewsTab';
 import { People } from './PeopleTab';
-import { takePrefetchedJob } from './prefetch';
+import { takePrefetchedCompany, takePrefetchedJob } from './prefetch';
 import { UpdateJobDialog } from './UpdateJobDialog';
 import { JOB_MORPH } from './useJobMorph';
 
@@ -86,6 +87,10 @@ export function JobPanel({
 }) {
 	const titleId = useId();
 	const [job, setJob] = useState<JobDetail | null>(null);
+	// The job's company, read with the job so its card is in place when the page first draws.
+	const [company, setCompany] = useState<CompanyDetail | null>(null);
+	// The job whose company has been read: later reloads leave the card to keep its own.
+	const companyFor = useRef<number | null>(null);
 	const [interviews, setInterviews] = useState<InterviewRow[]>([]);
 	const [canAttachResume, setCanAttachResume] = useState<CanAttachResume>(NO_RESUME);
 	// An email card is playing the offer moment, whose follow-up has its own Add offer details.
@@ -173,6 +178,9 @@ export function JobPanel({
 		// All asked for at once; the job draws as soon as it's here, and its rounds and email items
 		// fill in after. The job may already be on its way from the row's pointerdown.
 		const reading = takePrefetchedJob(jobId) ?? api.get<JobDetail>(`/api/jobs/${jobId}`);
+		// Its company, if the row's press started reading it: claimed now, while still fresh.
+		const earlyCompany = takePrefetchedCompany(jobId);
+		earlyCompany?.catch(() => {});
 		const extras = Promise.all([
 			api.get<JobInterviews>(`/api/jobs/${jobId}/interviews`),
 			// Mail items are extra: the job still opens if they can't be read.
@@ -190,6 +198,19 @@ export function JobPanel({
 		try {
 			const detail = await reading;
 			if (current.current !== jobId) return;
+			// The first draw waits for the company too: its card sits above Fit and the job's
+			// details, so arriving later it would push them all down. If it can't be read, the job
+			// still opens and the card reads it (and reports any failure) itself.
+			if (companyFor.current !== jobId) {
+				const early = await earlyCompany?.catch(() => null);
+				const co =
+					early?.id === detail.companyId
+						? early
+						: await api.get<CompanyDetail>(`/api/companies/${detail.companyId}`).catch(() => null);
+				if (current.current !== jobId) return;
+				companyFor.current = jobId;
+				setCompany(co);
+			}
 			setJob(detail);
 			setError(false);
 			const [rounds, doneMail] = await extras;
@@ -357,6 +378,7 @@ export function JobPanel({
 								<CompanyCard
 									key={job.company.id}
 									companyId={job.company.id}
+									initial={company?.id === job.company.id ? company : undefined}
 									onChanged={() => void changed()}
 								/>
 								<FitPanel key={job.id} job={job} onScored={() => void changed()} />

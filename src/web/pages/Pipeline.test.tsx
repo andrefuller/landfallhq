@@ -186,6 +186,8 @@ function fakeViewTransitions() {
 	const seen: { old: string[]; new: string[] }[] = [];
 	/** What the job page showed when each new view was captured: its title, or "Loading…". */
 	const pages: (string | null)[] = [];
+	/** Whether the job page had its company card when each new view was captured. */
+	const cards: boolean[] = [];
 	const start = vi.fn((update: () => Promise<void> | void) => {
 		const shot = { old: morphing(), new: [] as string[] };
 		seen.push(shot);
@@ -194,6 +196,7 @@ function fakeViewTransitions() {
 			.then(() => {
 				shot.new = morphing();
 				const article = document.querySelector('article');
+				cards.push(!!article?.querySelector('section[aria-label="Company"]'));
 				pages.push(
 					article && /Loading…/.test(article.textContent ?? '')
 						? 'Loading…'
@@ -203,7 +206,7 @@ function fakeViewTransitions() {
 		return { finished: done, ready: done, updateCallbackDone: done, skipTransition: () => {} };
 	});
 	Object.defineProperty(document, 'startViewTransition', { value: start, configurable: true });
-	return { start, seen, pages };
+	return { start, seen, pages, cards };
 }
 
 /**
@@ -417,6 +420,75 @@ describe('growing a row into its job page', () => {
 		} finally {
 			vi.useRealTimers();
 		}
+	});
+
+	/**
+	 * Watches the page: true if the job's title was ever on screen without its company card above
+	 * it (the card arriving later would push Fit and the rest down).
+	 */
+	function titleWithoutCard() {
+		let seen = false;
+		const check = () => {
+			const article = document.querySelector('article');
+			const titled = article?.querySelector('h1')?.textContent === 'Staff Engineer';
+			if (titled && !article?.querySelector('section[aria-label="Company"]')) seen = true;
+		};
+		const watch = new MutationObserver(check);
+		watch.observe(document.body, { childList: true, subtree: true, characterData: true });
+		return () => {
+			watch.disconnect();
+			return seen;
+		};
+	}
+
+	it('the job page first draws with its company card in place, so nothing below it jumps', async () => {
+		const { pages, cards } = fakeViewTransitions();
+		mockApi([job(1, 'Staff Engineer', applied)]);
+		const slow = hold('/api/companies/1');
+		const stop = titleWithoutCard();
+		mount();
+		await userEvent.click(await screen.findByRole('button', { name: /^Staff Engineer/ }));
+		// The job is in, its company isn't: the page waits rather than drawing without the card.
+		await act(async () => new Promise((r) => setTimeout(r, 200)));
+		expect(screen.queryByRole('heading', { level: 1, name: 'Staff Engineer' })).toBeNull();
+		slow.release();
+		const page = await screen.findByRole('article', { name: 'Staff Engineer' });
+		expect(within(page).getByRole('region', { name: 'Company' })).toBeInTheDocument();
+		expect(stop()).toBe(false);
+		// The row grew into the page with the card in it.
+		await waitFor(() => expect(pages).toEqual(['Staff Engineer']));
+		expect(cards).toEqual([true]);
+	});
+
+	/** The GETs of one path so far. */
+	const reads = (path: string) =>
+		vi
+			.mocked(fetch)
+			.mock.calls.filter(([url, init]) => String(url) === path && (init?.method ?? 'GET') === 'GET')
+			.length;
+
+	it('pressing a row starts reading its company too, and the card uses that read', async () => {
+		fakeViewTransitions();
+		mockApi([job(1, 'Staff Engineer', applied)]);
+		mount();
+		const row = await screen.findByRole('button', { name: /^Staff Engineer/ });
+		fireEvent.pointerDown(row);
+		expect(reads('/api/companies/1')).toBe(1);
+		await userEvent.click(row);
+		const page = await screen.findByRole('article', { name: 'Staff Engineer' });
+		expect(within(page).getByRole('region', { name: 'Company' })).toBeInTheDocument();
+		await act(async () => new Promise((r) => setTimeout(r, 100)));
+		expect(reads('/api/companies/1')).toBe(1);
+	});
+
+	it("a company that can't be read doesn't stop the job opening; its card says so", async () => {
+		fakeViewTransitions();
+		mockApi([job(1, 'Staff Engineer', applied)]);
+		hold('/api/companies/1').fail();
+		mount();
+		await userEvent.click(await screen.findByRole('button', { name: /^Staff Engineer/ }));
+		const page = await screen.findByRole('article', { name: 'Staff Engineer' });
+		expect(await within(page).findByText("Couldn't load the company.")).toBeInTheDocument();
 	});
 
 	it('Forward with Reduce Motion on shows the job at once, with no transition', async () => {

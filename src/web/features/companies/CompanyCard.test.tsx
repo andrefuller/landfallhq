@@ -52,6 +52,16 @@ describe('CompanyCard', () => {
 		).toBeInTheDocument();
 	});
 
+	it('handed the company already read, draws it at once without reading it again', () => {
+		mockRoutes({});
+		render(<CompanyCard companyId={7} onChanged={vi.fn()} initial={co()} />);
+		// In the first render: nothing waits on a read.
+		expect(screen.getByRole('region', { name: 'Company' })).toHaveTextContent('Northwind Ads');
+		expect(vi.mocked(fetch).mock.calls.filter(([u]) => String(u) === '/api/companies/7')).toEqual(
+			[],
+		);
+	});
+
 	it('lets you enter your own website when no suggestion is right', async () => {
 		mockRoutes({
 			'GET /api/companies/7': () => co(),
