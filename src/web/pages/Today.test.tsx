@@ -719,6 +719,61 @@ describe('Today', () => {
 		expect(email.compareDocumentPosition(matches) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 	});
 
+	/**
+	 * Watches the page: true if the right-hand column was ever on screen without Drafts to send
+	 * at its top (the card arriving later would push the rest of the column down).
+	 */
+	function columnWithoutDrafts() {
+		let seen = false;
+		const check = () => {
+			const aside = document.querySelector('aside[aria-label="Actions"]');
+			if (
+				aside &&
+				!aside.querySelector('section[aria-labelledby]')?.textContent?.includes('Drafts to send')
+			)
+				seen = true;
+		};
+		const watch = new MutationObserver(check);
+		watch.observe(document.body, { childList: true, subtree: true });
+		return () => {
+			watch.disconnect();
+			return seen;
+		};
+	}
+
+	it('first draws with Drafts to send already in place, so the right-hand column does not jump', async () => {
+		let answer = () => {};
+		const answered = new Promise<void>((r) => {
+			answer = r;
+		});
+		let reads = 0;
+		const stop = columnWithoutDrafts();
+		mount(empty, {
+			'GET /api/drafts?open=1': async () => {
+				reads++;
+				await answered;
+				return { drafts: [thankYou()] };
+			},
+		});
+		// Today is in, its drafts aren't: the page waits rather than drawing without them.
+		await act(async () => new Promise((r) => setTimeout(r, 100)));
+		expect(screen.getByText('Loading…')).toBeInTheDocument();
+		expect(screen.queryByRole('complementary', { name: 'Actions' })).toBeNull();
+		await act(async () => answer());
+		const actions = await screen.findByRole('complementary', { name: 'Actions' });
+		expect(within(actions).getByRole('region', { name: 'Drafts to send' })).toBeInTheDocument();
+		expect(stop()).toBe(false);
+		// The card used the page's read.
+		await act(async () => {});
+		expect(reads).toBe(1);
+	});
+
+	it("drafts that can't be read don't stop Today drawing; their card says so", async () => {
+		mount(empty, { 'GET /api/drafts?open=1': () => json(500, { error: 'boom' }) });
+		expect(await screen.findByText('No interviews today.')).toBeInTheDocument();
+		expect(await screen.findByText("Couldn't load your drafts.")).toBeInTheDocument();
+	});
+
 	it('keeps Drafts to send in the actions column, apart from From your email', async () => {
 		mockRoutes({
 			'GET /api/today': () => empty,

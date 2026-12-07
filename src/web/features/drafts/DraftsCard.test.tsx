@@ -88,6 +88,36 @@ describe('DraftsCard', () => {
 		expect(await card()).toBeInTheDocument();
 	});
 
+	/** The reads of the drafts so far. */
+	const reads = () =>
+		vi.mocked(fetch).mock.calls.filter(([u]) => String(u) === '/api/drafts?open=1').length;
+
+	it('handed the drafts already read, draws them at once without reading them again', async () => {
+		mockRoutes({ 'GET /api/drafts?open=1': () => ({ drafts: [] }) });
+		render(
+			<MemoryRouter>
+				<DraftsCard initial={[thankYou()]} />
+			</MemoryRouter>,
+		);
+		// In the first render: nothing waits on a read.
+		expect(screen.getByRole('region', { name: 'Drafts to send' })).toBeInTheDocument();
+		await act(async () => {});
+		expect(reads()).toBe(0);
+	});
+
+	it('handed drafts after the page asked for a reload, reads them again', async () => {
+		mockRoutes({ 'GET /api/drafts?open=1': () => ({ drafts: [] }) });
+		render(
+			<MemoryRouter>
+				<DraftsCard initial={[thankYou()]} reload={1} />
+			</MemoryRouter>,
+		);
+		await waitFor(() => expect(reads()).toBe(1));
+		await waitFor(() =>
+			expect(screen.queryByRole('region', { name: 'Drafts to send' })).toBeNull(),
+		);
+	});
+
 	it('is hidden when there are no drafts', async () => {
 		mount([]);
 		await act(async () => {});

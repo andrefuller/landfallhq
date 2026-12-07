@@ -1,6 +1,6 @@
 import { ArrowRightLeftIcon, NotebookPenIcon } from 'lucide-react';
 import { m } from 'motion/react';
-import { lazy, type ReactNode, Suspense, useCallback, useEffect, useState } from 'react';
+import { lazy, type ReactNode, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { ActionMenu } from '@/components/action-menu';
 import { BlurSwap } from '@/components/blur-swap';
@@ -14,6 +14,7 @@ import { foldMotion, toggled, useFold, usePulses } from '@/lib/fold';
 import { useSplit } from '@/lib/use-split';
 import type { TodayResponse } from '../../shared/api';
 import { dateIn } from '../../shared/dates';
+import type { DraftItem } from '../../shared/drafts';
 import { CalendarAsksCard } from '../features/calendar/CalendarAsksCard';
 import { MoveTaskDialog } from '../features/contacts/MoveTaskDialog';
 import { Deadline, Ring } from '../features/dol/DolProgress';
@@ -241,17 +242,32 @@ export function Today() {
 		return () => clearInterval(timer);
 	}, []);
 
-	const load = useCallback(
-		() =>
-			api.get<TodayResponse>('/api/today').then(
-				(d) => {
-					setData(d);
-					setError(false);
-				},
-				() => setError(true),
-			),
-		[],
-	);
+	// Drafts to send, read with the first load so their card is in place when Today first draws:
+	// it sits at the top of the right-hand column, so arriving later it pushed the rest down.
+	const [firstDrafts, setFirstDrafts] = useState<DraftItem[] | undefined>();
+	const drew = useRef(false);
+	const load = useCallback(() => {
+		// Undefined if they can't be read: Today still draws, and the card reads (and reports) itself.
+		const drafts = drew.current
+			? null
+			: api.get<{ drafts: DraftItem[] }>('/api/drafts?open=1').then(
+					(r) => r.drafts,
+					() => undefined,
+				);
+		return api.get<TodayResponse>('/api/today').then(
+			async (d) => {
+				if (drafts) {
+					const first = await drafts;
+					if (drew.current) return;
+					drew.current = true;
+					setFirstDrafts(first);
+				}
+				setData(d);
+				setError(false);
+			},
+			() => setError(true),
+		);
+	}, []);
 	useEffect(() => {
 		void load();
 	}, [load]);
@@ -578,7 +594,7 @@ export function Today() {
 				</div>
 				<aside aria-label="Actions" className="grid grid-cols-[minmax(0,1fr)] gap-g21">
 					{dol && split && <DolTile dol={dol} today={data.today} />}
-					<DraftsCard timeZone={timeZone} reload={synced} />
+					<DraftsCard timeZone={timeZone} reload={synced} initial={firstDrafts} />
 					<CalendarAsksCard timeZone={timeZone} />
 					{/* Rounds from earlier days still without an outcome. */}
 					{pastRounds.length > 0 && (

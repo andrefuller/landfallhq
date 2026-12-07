@@ -917,12 +917,15 @@ function DraftRow({
 export function DraftsCard({
 	timeZone = 'America/New_York',
 	reload = 0,
+	initial,
 }: {
 	timeZone?: string;
+	/** The drafts, already read (with the page): drawn at once, without reading them again. */
+	initial?: DraftItem[];
 	/** Changed by the page when Check on open found something: the list is read again. */
 	reload?: number;
 }) {
-	const [drafts, setDrafts] = useState<DraftItem[]>([]);
+	const [drafts, setDrafts] = useState<DraftItem[]>(initial ?? []);
 	const [failed, setFailed] = useState(false);
 	// Drafts folding away (dismissed or answered), and ones that just changed: each flashes once.
 	const { leaving, fold, unfold, gone: fade } = useFold<number>();
@@ -943,8 +946,18 @@ export function DraftsCard({
 			() => setFailed(true),
 		);
 	}, []);
+	// Handed over already read: the first read is skipped, later reloads still read. Not if the
+	// page already asked for a reload (Check on open changed something before it drew): what was
+	// handed over may be from before that change.
+	const handed = useRef(initial !== undefined && reload === 0);
 	// biome-ignore lint/correctness/useExhaustiveDependencies: `reload` only triggers a new read.
-	useEffect(load, [load, reload]);
+	useEffect(() => {
+		if (handed.current) {
+			handed.current = false;
+			return;
+		}
+		load();
+	}, [load, reload]);
 
 	// While a redraft runs in the background, check back until it lands.
 	const working = drafts.some((d) => d.working);
