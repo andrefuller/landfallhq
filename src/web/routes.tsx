@@ -1,9 +1,10 @@
 import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
-import { Navigate, Outlet, Route, Routes, useLocation } from 'react-router';
+import { type Location, Navigate, Route, Routes, useLocation } from 'react-router';
 import type { AuthStatus } from '../shared/api';
 import { LoadError, Loading } from './components/load-error';
 import { PageError } from './components/page-error';
 import { AppShell } from './components/shell/AppShell';
+import { KeptPages } from './components/shell/KeptPages';
 import { ApiError, api, SESSION_EXPIRED } from './lib/api';
 import { DolGate } from './lib/dol';
 import { Login } from './pages/Login';
@@ -60,14 +61,47 @@ function RequireAuth() {
 	}
 	return (
 		<AppShell>
-			{/* Inside the shell: its header and tabs stay put while a page's code loads. Keyed by
-			    path, so a page that failed doesn't keep the next one from showing. */}
-			<PageError key={location.pathname}>
-				<Suspense fallback={<Loading />}>
-					<Outlet />
-				</Suspense>
-			</PageError>
+			{/* Inside the shell: its header and tabs stay put while a page's code loads. Each page
+			    has its own error and loading boundaries, so a page that failed doesn't keep the
+			    next one from showing, and one whose code is loading holds the last page up. */}
+			<KeptPages>
+				{(at) => (
+					<PageError>
+						<Suspense fallback={<Loading />}>
+							<Pages location={at} />
+						</Suspense>
+					</PageError>
+				)}
+			</KeptPages>
 		</AppShell>
+	);
+}
+
+/** The signed-in pages, matched at a given location: KeptPages keeps the last one at its own. */
+function Pages({ location }: { location: Location }) {
+	return (
+		<Routes location={location}>
+			<Route index element={<Today />} />
+			<Route path="review" element={<Review />} />
+			<Route path="pipeline" element={<Pipeline />} />
+			<Route
+				path="dol"
+				element={
+					<DolGate>
+						<Dol />
+					</DolGate>
+				}
+			/>
+			<Route path="contacts" element={<Contacts />} />
+			<Route path="offers" element={<Offers />} />
+			<Route path="analytics" element={<Analytics />} />
+			<Route path="share" element={<Share />} />
+			<Route path="ask" element={<Ask />} />
+			<Route path="ask/:id" element={<Ask />} />
+			<Route path="profile" element={<Profile />} />
+			<Route path="settings/:section?" element={<Settings />} />
+			<Route path="*" element={<Navigate to="/" replace />} />
+		</Routes>
 	);
 }
 
@@ -75,28 +109,8 @@ export function AppRoutes() {
 	return (
 		<Routes>
 			<Route path="/login" element={<Login />} />
-			<Route element={<RequireAuth />}>
-				<Route index element={<Today />} />
-				<Route path="review" element={<Review />} />
-				<Route path="pipeline" element={<Pipeline />} />
-				<Route
-					path="dol"
-					element={
-						<DolGate>
-							<Dol />
-						</DolGate>
-					}
-				/>
-				<Route path="contacts" element={<Contacts />} />
-				<Route path="offers" element={<Offers />} />
-				<Route path="analytics" element={<Analytics />} />
-				<Route path="share" element={<Share />} />
-				<Route path="ask" element={<Ask />} />
-				<Route path="ask/:id" element={<Ask />} />
-				<Route path="profile" element={<Profile />} />
-				<Route path="settings/:section?" element={<Settings />} />
-				<Route path="*" element={<Navigate to="/" replace />} />
-			</Route>
+			{/* Every other path: signed in, the pages (matched in RequireAuth). */}
+			<Route path="*" element={<RequireAuth />} />
 		</Routes>
 	);
 }

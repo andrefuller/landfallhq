@@ -59,22 +59,19 @@ describe('AppShell', () => {
 		expect(ask.compareDocumentPosition(menu) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 	});
 
-	it('keeps the page mounted from /ask to /ask/:id, and remounts it for another page', async () => {
+	it('keeps one main across pages (each page fades in inside it)', async () => {
 		render(
 			<ThemeProvider>
 				<MemoryRouter initialEntries={['/ask']}>
 					<AppShell>
-						<Link to="/ask/7">to chat</Link>
 						<Link to="/pipeline">to pipeline</Link>
 					</AppShell>
 				</MemoryRouter>
 			</ThemeProvider>,
 		);
 		const main = screen.getByRole('main');
-		await userEvent.click(screen.getByRole('link', { name: 'to chat' }));
-		expect(screen.getByRole('main')).toBe(main);
 		await userEvent.click(screen.getByRole('link', { name: 'to pipeline' }));
-		expect(screen.getByRole('main')).not.toBe(main);
+		expect(screen.getByRole('main')).toBe(main);
 	});
 
 	it('the header logo goes to Today', () => {

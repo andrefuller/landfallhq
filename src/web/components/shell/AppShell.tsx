@@ -1,4 +1,3 @@
-import { m, useReducedMotion } from 'motion/react';
 import type { ReactNode } from 'react';
 import { Link, useLocation } from 'react-router';
 import { DolProvider } from '@/lib/dol';
@@ -17,7 +16,6 @@ import { TabBar } from './TabBar';
 
 export function AppShell({ children }: { children: ReactNode }) {
 	const { pathname, search } = useLocation();
-	const still = useReducedMotion();
 	useServerTheme();
 	return (
 		<DolProvider>
@@ -54,16 +52,8 @@ export function AppShell({ children }: { children: ReactNode }) {
 								</header>
 								{/* Outside the keyed main, so it is read once per page load, not per route. */}
 								<ReconnectBanner />
-								<m.main
-									// One key for every chat path, so /ask → /ask/:id doesn't remount the chat.
-									key={/^\/ask(?:\/|$)/.test(pathname) ? '/ask' : pathname}
-									initial={still ? false : { opacity: 0, y: 8 }}
-									animate={{ opacity: 1, y: 0 }}
-									transition={{ duration: 0.2, ease: 'easeOut' }}
-									className="flex-1 px-g21 pt-g34 pb-28 md:px-g34 md:pb-g34"
-								>
-									{children}
-								</m.main>
+								{/* One main for every page: each page fades in inside it (KeptPages). */}
+								<main className="flex-1 px-g21 pt-g34 pb-28 md:px-g34 md:pb-g34">{children}</main>
 							</div>
 							<TabBar />
 							<ImportPill />

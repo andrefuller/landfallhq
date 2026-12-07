@@ -1,4 +1,5 @@
 import { Button } from '@/components/ui/button';
+import { useHoldPage } from './shell/KeptPages';
 
 /**
  * A failed load with a "Try again" button. The home-screen app has no reload button, so every
@@ -15,7 +16,11 @@ export function LoadError({ what, onRetry }: { what?: string; onRetry: () => voi
 	);
 }
 
-/** The line shown until a page's first load finishes. */
+/**
+ * The line shown until a page's first load finishes. While it's up in a page being switched to,
+ * the last page stays on screen instead (see KeptPages).
+ */
 export function Loading() {
+	useHoldPage();
 	return <p className="text-body text-muted-foreground">Loading…</p>;
 }
