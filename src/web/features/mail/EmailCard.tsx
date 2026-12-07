@@ -367,6 +367,8 @@ export function EmailCard({
 					<div className="mt-g5 flex flex-wrap items-center gap-g8 border-border border-t px-g21 pt-g13">
 						<Button
 							type="button"
+							// Outlined: Today's filled buttons are for thank-you notes and calendar invites.
+							variant="outline"
 							className={btn}
 							disabled={locked || ticked.length === 0 || blocked !== null}
 							onClick={() => void confirm()}

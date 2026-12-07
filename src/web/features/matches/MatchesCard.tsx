@@ -60,7 +60,7 @@ export function MatchesCard() {
 					<li key={m.id}>
 						<Link
 							to={`/review#match-${m.id}`}
-							className="group flex items-center gap-g13 px-g21 py-g8 hover:bg-muted/50 focus-visible:bg-muted/50 focus-visible:outline-none"
+							className="group flex min-h-11 items-center gap-g13 px-g21 py-g8 hover:bg-muted/50 focus-visible:bg-muted/50 focus-visible:outline-none"
 						>
 							<CompanyLogo name={m.company} logoUrl={null} />
 							<div className="min-w-0 flex-1">

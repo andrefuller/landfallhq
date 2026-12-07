@@ -55,6 +55,8 @@ function Card({
 			<WrapUpList
 				item={item}
 				labelledBy={headingId}
+				// Outlined on Today: its filled buttons are for thank-you notes and calendar invites.
+				loud={false}
 				onClosed={(result) => {
 					// The card leaves with everything done; Today has no modal over it, so the app's
 					// Announcer speaks the result the card can no longer show.

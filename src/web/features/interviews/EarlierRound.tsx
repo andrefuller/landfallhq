@@ -52,7 +52,7 @@ function thankYouLine(t: Round['thankYou']) {
 						target="_blank"
 						rel="noreferrer"
 						onClick={() => markOpened(t.draftId)}
-						className="underline"
+						className="inline-flex min-h-11 items-center underline md:min-h-0"
 					>
 						Open
 					</a>
@@ -189,7 +189,7 @@ export function EarlierRound({ i, when, href, onChanged, leaveOnAnswer = false }
 				<CompanyLogo name={i.job.company} logoUrl={i.job.logoUrl} />
 			</span>
 			<div className="min-w-0 flex-1 text-body text-muted-foreground [overflow-wrap:anywhere]">
-				<Link to={href} className="group block rounded-sm">
+				<Link to={href} className="group block min-h-11 rounded-sm">
 					<b className="block font-semibold group-hover:underline">
 						{when} · Round {i.round} · {kindLabel(i.kind)}
 					</b>
