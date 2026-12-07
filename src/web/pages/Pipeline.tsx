@@ -45,6 +45,7 @@ import { daysBetween, todayIn } from '../../shared/dates';
 import { AppliedDialog } from '../features/jobs/AppliedDialog';
 import { JobForm } from '../features/jobs/JobForm';
 import { JobPanel } from '../features/jobs/JobPanel';
+import { prefetchJob } from '../features/jobs/prefetch';
 import { StatusMenu } from '../features/jobs/StatusMenu';
 import { useJobMorph } from '../features/jobs/useJobMorph';
 import { useJobs } from '../features/jobs/useJobs';
@@ -280,6 +281,8 @@ function JobRow({
 			<button
 				type="button"
 				aria-pressed={selected}
+				// The job starts loading as the press begins, so its page is often ready by the click.
+				onPointerDown={() => prefetchJob(job.id)}
 				onClick={() => onSelect(job.id)}
 				className="flex min-h-11 min-w-0 basis-full items-center gap-g13 text-left md:basis-auto md:flex-1"
 			>

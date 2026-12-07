@@ -46,6 +46,7 @@ import { DeleteJobDialog } from './DeleteJobDialog';
 import { FitPanel } from './FitPanel';
 import { Interviews } from './InterviewsTab';
 import { People } from './PeopleTab';
+import { takePrefetchedJob } from './prefetch';
 import { UpdateJobDialog } from './UpdateJobDialog';
 import { JOB_MORPH } from './useJobMorph';
 
@@ -169,22 +170,30 @@ export function JobPanel({
 	current.current = jobId;
 
 	const load = useCallback(async () => {
+		// All asked for at once; the job draws as soon as it's here, and its rounds and email items
+		// fill in after. The job may already be on its way from the row's pointerdown.
+		const reading = takePrefetchedJob(jobId) ?? api.get<JobDetail>(`/api/jobs/${jobId}`);
+		const extras = Promise.all([
+			api.get<JobInterviews>(`/api/jobs/${jobId}/interviews`),
+			// Mail items are extra: the job still opens if they can't be read.
+			Promise.all(
+				(['applied', 'confirmed'] as const).map((state) =>
+					api
+						.get<{ proposals: ProposalItem[] }>(`/api/proposals?state=${state}&jobId=${jobId}`)
+						.then((r) => r.proposals ?? [])
+						.catch(() => []),
+				),
+			).then((lists) => lists.flat()),
+		]);
+		// Awaited only after the job: a failure before then is still caught below.
+		extras.catch(() => {});
 		try {
-			const [detail, rounds, doneMail] = await Promise.all([
-				api.get<JobDetail>(`/api/jobs/${jobId}`),
-				api.get<JobInterviews>(`/api/jobs/${jobId}/interviews`),
-				// Mail items are extra: the job still opens if they can't be read.
-				Promise.all(
-					(['applied', 'confirmed'] as const).map((state) =>
-						api
-							.get<{ proposals: ProposalItem[] }>(`/api/proposals?state=${state}&jobId=${jobId}`)
-							.then((r) => r.proposals ?? [])
-							.catch(() => []),
-					),
-				).then((lists) => lists.flat()),
-			]);
+			const detail = await reading;
 			if (current.current !== jobId) return;
 			setJob(detail);
+			setError(false);
+			const [rounds, doneMail] = await extras;
+			if (current.current !== jobId) return;
 			setInterviews(rounds.interviews);
 			setCanAttachResume(rounds.canAttachResume ?? NO_RESUME);
 			setRecent(doneMail);
