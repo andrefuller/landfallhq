@@ -71,10 +71,13 @@ export function WrapUpList({
 	labelledBy,
 	aside,
 	onClosed,
+	loud = true,
 }: {
 	item: WrapUp;
 	labelledBy: string;
 	aside?: ReactNode;
+	/** Wrap up is filled (its dialog's main action); on Today it's outlined. */
+	loud?: boolean;
 	/** The apply left every item done and the server closed the row; gets the result line. */
 	onClosed?: (result: string) => void;
 }) {
@@ -252,6 +255,7 @@ export function WrapUpList({
 			<div className="flex flex-wrap items-center gap-g8">
 				<Button
 					type="button"
+					variant={loud ? 'default' : 'outline'}
 					className="h-11 md:h-9"
 					disabled={!ready || busy}
 					onClick={() => void apply()}

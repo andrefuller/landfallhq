@@ -1324,6 +1324,87 @@ describe('Today: actions respond at once and confirm', () => {
 		expect(within(tile('Tasks due')).getByText('1')).toBeInTheDocument();
 	});
 
+	it('Undo brings the task back before the save answers', async () => {
+		const user = userEvent.setup();
+		let answer: (r: Response) => void = () => {};
+		let ticks = 0;
+		mount(
+			{ ...empty, tasks: [task] },
+			{
+				'PATCH /api/tasks/3': () =>
+					ticks++ === 0
+						? task
+						: new Promise<Response>((r) => {
+								answer = r;
+							}),
+			},
+		);
+		const agenda = await screen.findByRole('region', { name: "Today's agenda" });
+		await user.click(within(agenda).getByRole('checkbox', { name: 'Done: Send portfolio' }));
+		await waitFor(() => expect(within(agenda).queryByText('Send portfolio')).toBeNull());
+		await user.click(screen.getByRole('button', { name: 'Undo' }));
+		// Back, and counted, with the save still out.
+		expect(within(agenda).getByText('Send portfolio')).toBeInTheDocument();
+		expect(within(tile('Tasks due')).getByText('1')).toBeInTheDocument();
+		expect(within(agenda).getByText('Send portfolio').closest('li')).not.toHaveAttribute(
+			'data-pulse',
+		);
+		// Saved: it flashes, and so does the count.
+		await act(async () => answer(json(200, task)));
+		await waitFor(() =>
+			expect(within(agenda).getByText('Send portfolio').closest('li')).toHaveAttribute(
+				'data-pulse',
+				'ok',
+			),
+		);
+		expect(tile('Tasks due')).toHaveAttribute('data-pulse', 'ok');
+	});
+
+	it('a failed Undo takes the task away again and says so', async () => {
+		const user = userEvent.setup();
+		let ticks = 0;
+		mount(
+			{ ...empty, tasks: [task] },
+			{
+				'PATCH /api/tasks/3': () => (ticks++ === 0 ? task : new Response(null, { status: 500 })),
+			},
+		);
+		const agenda = await screen.findByRole('region', { name: "Today's agenda" });
+		await user.click(within(agenda).getByRole('checkbox', { name: 'Done: Send portfolio' }));
+		await waitFor(() => expect(within(agenda).queryByText('Send portfolio')).toBeNull());
+		await user.click(screen.getByRole('button', { name: 'Undo' }));
+		expect(await screen.findByRole('status')).toHaveTextContent("Couldn't undo.");
+		await waitFor(() => expect(within(agenda).queryByText('Send portfolio')).toBeNull());
+		expect(within(tile('Tasks due')).getByText('0')).toBeInTheDocument();
+	});
+
+	it('a task given a job with Move to… flashes once saved', async () => {
+		const user = userEvent.setup();
+		const loose = { ...task, id: 5, jobId: null, title: 'Prepare for the interview', job: null };
+		let body: TodayResponse = { ...empty, tasks: [loose] };
+		mount(body, {
+			'GET /api/today': () => body,
+			'GET /api/jobs': () => ({
+				jobs: [{ id: 12, title: 'Staff Engineer', company: { name: 'Kestrel Ads' } }],
+			}),
+			'GET /api/contacts': () => ({ contacts: [] }),
+			'PATCH /api/tasks/5': () => {
+				body = { ...body, tasks: [{ ...loose, jobId: 12, job: { title: 'Staff Engineer' } }] };
+				return loose;
+			},
+		});
+		const agenda = await screen.findByRole('region', { name: "Today's agenda" });
+		await user.click(
+			within(agenda).getByRole('button', { name: 'Actions for Prepare for the interview' }),
+		);
+		await user.click(await screen.findByRole('menuitem', { name: 'Move to…' }));
+		const dialog = await screen.findByRole('dialog');
+		await user.type(within(dialog).getByLabelText('Search jobs and people'), 'kestrel');
+		await user.click(within(dialog).getByRole('button', { name: /Staff Engineer/ }));
+		const moved = await within(agenda).findByRole('link', { name: /Prepare for the interview/ });
+		await waitFor(() => expect(moved.closest('li')).toHaveAttribute('data-pulse', 'ok'));
+	});
+
 	it('Withdraw takes the row away before the save answers, and the Quiet tile counts down', async () => {
 		let answer: (r: Response) => void = () => {};
 		mount(

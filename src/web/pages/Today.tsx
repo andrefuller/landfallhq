@@ -47,7 +47,7 @@ type Ticked = { task: DueTask; index: number };
 // overflow-wrap:anywhere: a meeting link or other text with no spaces wraps inside the row
 // instead of running past the card.
 const rowLink =
-	'group min-w-0 flex-1 rounded-sm text-body [overflow-wrap:anywhere] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring';
+	'group min-h-11 min-w-0 flex-1 rounded-sm text-body [overflow-wrap:anywhere] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring';
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
@@ -146,12 +146,15 @@ function DolTile({ dol, today }: { dol: NonNullable<TodayResponse['dol']>; today
 				<Link
 					to={`/dol?date=${dol.earlier.latest}`}
 					data-tone="warn"
-					className="text-body text-warn underline"
+					className="inline-flex min-h-11 items-center self-start text-body text-warn underline md:min-h-0"
 				>
 					{dol.earlier.count} unconfirmed from earlier weeks
 				</Link>
 			)}
-			<Link to="/dol" className="mt-auto text-body underline">
+			<Link
+				to="/dol"
+				className="mt-auto inline-flex min-h-11 items-center self-start text-body underline md:min-h-0"
+			>
 				Open DOL log
 			</Link>
 		</Tile>
@@ -317,13 +320,17 @@ export function Today() {
 		if (!ticked) return;
 		const { task: t, index } = ticked;
 		setTicked(null);
+		setTickError('');
+		// It comes back at once: still folding away, it grows back; gone already, it goes back in.
+		if (!ticks.unfold(t.id)) setTasks((list) => [...list.slice(0, index), t, ...list.slice(index)]);
 		try {
 			await api.send('PATCH', `/api/tasks/${t.id}`, { done: false });
-			// Undone before it finished folding away: it is still in the list, and stays.
-			if (!ticks.unfold(t.id))
-				setTasks((list) => [...list.slice(0, index), t, ...list.slice(index)]);
+			// Saved: it flashes, and so does the count it came back to.
 			pulse(`task:${t.id}`);
+			pulse('t-tasks');
 		} catch {
+			// Still done on the server: it leaves again, with a note.
+			ticks.gone(t.id, () => setTasks((list) => list.filter((x) => x.id !== t.id)));
 			setTickError("Couldn't undo. Open the task's job or person to untick it.");
 		}
 	}
@@ -608,7 +615,7 @@ export function Today() {
 									>
 										<Link
 											to={jobLink(j.id)}
-											className="group flex min-w-0 flex-1 items-center gap-g13 px-g21 py-g13 hover:bg-muted/50 focus-visible:bg-muted/50 focus-visible:outline-none"
+											className="group flex min-h-11 min-w-0 flex-1 items-center gap-g13 px-g21 py-g13 hover:bg-muted/50 focus-visible:bg-muted/50 focus-visible:outline-none"
 										>
 											<CompanyLogo name={j.company.name} logoUrl={j.company.logoUrl} />
 											<div className="min-w-0 flex-1 text-body">
@@ -638,7 +645,7 @@ export function Today() {
 						)}
 						<Link
 							to="/pipeline"
-							className="mt-auto block border-t border-border px-g21 py-g13 text-body underline"
+							className="mt-auto flex min-h-11 items-center border-t border-border px-g21 py-g13 text-body underline"
 						>
 							Open pipeline
 						</Link>
@@ -654,8 +661,10 @@ export function Today() {
 				task={moving}
 				onOpenChange={(o) => !o && setMoving(null)}
 				onMoved={() => {
+					const id = moving?.id;
 					setMoving(null);
-					void load();
+					// Saved: the task, now linked to its job or person, flashes once it's back.
+					void load().then(() => id !== undefined && pulse(`task:${id}`));
 				}}
 			/>
 			{(ticked || tickError) && (
