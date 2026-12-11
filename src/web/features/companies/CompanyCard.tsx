@@ -57,9 +57,12 @@ export function CompanyCard({
 	companyId,
 	onChanged,
 	initial,
+	bare = false,
 }: {
 	companyId: number;
 	onChanged: () => void;
+	/** Inside a card of its own (the stacked job page): no border or outer margin. */
+	bare?: boolean;
 	/** The company, already read (with its job): drawn at once, without reading it again. */
 	initial?: CompanyDetail;
 }) {
@@ -469,7 +472,11 @@ export function CompanyCard({
 	return (
 		<section
 			aria-label="Company"
-			className="mb-g21 grid grid-cols-[minmax(0,1fr)] gap-g13 rounded-md border p-g13"
+			className={
+				bare
+					? 'grid grid-cols-[minmax(0,1fr)] gap-g13'
+					: 'mb-g21 grid grid-cols-[minmax(0,1fr)] gap-g13 rounded-md border p-g13'
+			}
 		>
 			<input
 				ref={fileInput}

@@ -37,7 +37,19 @@ function CountRow({ label, c }: { label: string; c: FitCounts }) {
  * How well the job fits the profile, in brief: the score, must-haves and nice-to-haves met, and
  * the gaps. Each requirement's mark and evidence is in the job's Requirements list.
  */
-export function FitSummary({ job, onScored }: { job: Fit; onScored: () => Promise<void> }) {
+export function FitSummary({
+	job,
+	onScored,
+	fold,
+	onShowAll,
+}: {
+	job: Fit;
+	onScored: () => Promise<void>;
+	/** Opens and closes from its heading (the stacked page's sections). */
+	fold?: { defaultOpen?: boolean };
+	/** Stacked, the list is on another tab: a link there. */
+	onShowAll?: () => void;
+}) {
 	const [busy, setBusy] = useState(false);
 	const [problem, setProblem] = useState<Problem | null>(null);
 	const b = job.fitBreakdown;
@@ -69,6 +81,7 @@ export function FitSummary({ job, onScored }: { job: Fit; onScored: () => Promis
 	return (
 		<SectionCard
 			title={job.fitScore !== null ? `Fit ${job.fitScore}` : 'Fit'}
+			fold={fold}
 			actions={
 				problem === 'no_profile' ? null : (
 					<Button
@@ -108,6 +121,15 @@ export function FitSummary({ job, onScored }: { job: Fit; onScored: () => Promis
 							{gaps.length > GAPS_SHOWN && <li>{`and ${gaps.length - GAPS_SHOWN} more`}</li>}
 						</ul>
 					</div>
+				)}
+				{onShowAll && b && b.requirements.length > 0 && (
+					<button
+						type="button"
+						onClick={onShowAll}
+						className="min-h-11 w-fit text-body text-primary underline md:min-h-0"
+					>
+						See all requirements
+					</button>
 				)}
 				{problem === 'no_profile' && (
 					<Link to="/profile" className="text-body underline">

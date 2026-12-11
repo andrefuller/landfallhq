@@ -110,14 +110,129 @@ async function openTab(name: string) {
 	await userEvent.click(await screen.findByRole('tab', { name }));
 }
 
+/** Stacked, a closed section opens from its heading. */
+async function openSection(title: string) {
+	const region = await screen.findByRole('region', { name: title });
+	await userEvent.click(within(region).getByRole('button', { expanded: false }));
+}
+
+/** Opens Tailor's section and presses its Tailor button (not the heading, which says Tailor too). */
+async function tailor() {
+	await openSection('Tailor');
+	const [button] = screen
+		.getAllByRole('button', { name: 'Tailor' })
+		.filter((b) => !b.hasAttribute('aria-expanded'));
+	await userEvent.click(button as HTMLElement);
+}
+
+/** Runs `run` with the page split in two, as on a screen 1280px or wider. */
+async function wide(run: () => Promise<void>) {
+	const real = window.matchMedia;
+	window.matchMedia = (q: string) => ({ ...real(q), matches: q === '(min-width: 80rem)' });
+	try {
+		await run();
+	} finally {
+		window.matchMedia = real;
+	}
+}
+
 describe('JobPanel', () => {
-	it('the From a message card offers Update from text or PDF and Paste a thread', async () => {
-		setup();
-		const card = await screen.findByRole('region', { name: 'From a message' });
-		expect(screen.getByRole('complementary', { name: 'Actions' }).contains(card)).toBe(true);
-		expect(within(card).getByRole('button', { name: 'Paste a thread' })).toBeInTheDocument();
-		await userEvent.click(within(card).getByRole('button', { name: 'Update from text or PDF' }));
-		expect(await screen.findByRole('dialog', { name: 'Update Staff Engineer' })).toBeTruthy();
+	it('split, the From a message card offers Update from text or PDF and Paste a thread', async () => {
+		await wide(async () => {
+			setup();
+			const card = await screen.findByRole('region', { name: 'From a message' });
+			expect(screen.getByRole('complementary', { name: 'Actions' }).contains(card)).toBe(true);
+			expect(within(card).getByRole('button', { name: 'Paste a thread' })).toBeInTheDocument();
+			await userEvent.click(within(card).getByRole('button', { name: 'Update from text or PDF' }));
+			expect(await screen.findByRole('dialog', { name: 'Update Staff Engineer' })).toBeTruthy();
+		});
+	});
+
+	it('stacked, the Summary tab comes first: fit and notes open, Tailor and More closed', async () => {
+		setup({
+			'GET /api/jobs/1': () => ({
+				...detail(),
+				salaryMin: 215200,
+				salaryMax: 245600,
+				applyTarget: 'https://acme.test/apply',
+			}),
+		});
+		const tabs = (await screen.findAllByRole('tab')).map((t) => t.textContent);
+		expect(tabs).toEqual(['Summary', 'Job', 'People', 'Activity', 'Interviews', 'Tasks']);
+		expect(screen.getByRole('tab', { name: 'Summary' })).toHaveAttribute('aria-selected', 'true');
+		// Pay and where to apply stay in the header, above every tab.
+		const header = screen.getByRole('heading', { level: 1 }).closest('header') as HTMLElement;
+		expect(within(header).getByText('$215,200–$245,600')).toBeInTheDocument();
+		expect(within(header).getByRole('link', { name: 'Apply ↗' })).toBeInTheDocument();
+		const summary = screen.getByRole('tabpanel', { name: 'Summary' });
+		// A section's first button is its heading.
+		const toggle = (name: string) =>
+			within(within(summary).getByRole('region', { name })).getAllByRole(
+				'button',
+			)[0] as HTMLElement;
+		expect(toggle('Fit')).toHaveAttribute('aria-expanded', 'true');
+		expect(toggle('Notes & prep')).toHaveAttribute('aria-expanded', 'true');
+		expect(within(summary).getByRole('textbox', { name: 'Notes' })).toBeInTheDocument();
+		// Closed, a section says what's inside, and its buttons are out of reach until it opens.
+		const more = toggle('More');
+		expect(more).toHaveAttribute('aria-expanded', 'false');
+		expect(more).toHaveTextContent('Update from text or PDF, paste a thread, delete');
+		expect(toggle('Tailor')).toHaveAttribute('aria-expanded', 'false');
+		expect(screen.queryByRole('button', { name: 'Delete job' })).toBeNull();
+		await userEvent.click(more);
+		expect(more).toHaveAttribute('aria-expanded', 'true');
+		const opened = within(summary).getByRole('region', { name: 'More' });
+		expect(
+			within(opened)
+				.getAllByRole('button')
+				.map((b) => b.textContent?.trim()),
+		).toEqual(['More', 'Update from text or PDF', 'Paste a thread', 'Delete job']);
+		// No Actions column stacked: everything in it is on Summary.
+		expect(screen.queryByRole('complementary', { name: 'Actions' })).toBeNull();
+	});
+
+	it("stacked, the Job tab's sections: the role and requirements open, the company closed", async () => {
+		setup({
+			'GET /api/jobs/1': () => ({
+				...detail(),
+				mustHaves: ['TypeScript', 'Kafka'],
+				fitScore: 50,
+				fitBreakdown: {
+					requirements: [
+						{
+							text: 'TypeScript',
+							kind: 'must',
+							result: 'met',
+							factIds: [],
+							note: '',
+							downgraded: false,
+						},
+						{
+							text: 'Kafka',
+							kind: 'must',
+							result: 'missing',
+							factIds: [],
+							note: '',
+							downgraded: false,
+						},
+					],
+				},
+			}),
+			'GET /api/companies/1': () => ({ id: 1, name: 'Acme', logoUrl: null }),
+		});
+		// The fit links to its full list on the Job tab.
+		await userEvent.click(await screen.findByRole('button', { name: 'See all requirements' }));
+		expect(screen.getByRole('tab', { name: 'Job' })).toHaveAttribute('aria-selected', 'true');
+		const job = screen.getByRole('tabpanel', { name: 'Job' });
+		const region = (name: string) => within(job).getByRole('region', { name });
+		expect(within(region('About the role')).getByRole('button', { expanded: true })).toBeTruthy();
+		const reqs = region('Requirements · 2');
+		const reqToggle = within(reqs).getByRole('button', { expanded: true });
+		const company = within(region('Acme')).getByRole('button', { expanded: false });
+		expect(company).toHaveTextContent('Website, size, industry and document color');
+		// Closed, Requirements says how the lines fit.
+		await userEvent.click(reqToggle);
+		expect(reqToggle).toHaveTextContent('1 missing · 0 partly · 1 met');
 	});
 
 	it('after an update from text is saved, the page shows the saved title', async () => {
@@ -135,8 +250,8 @@ describe('JobPanel', () => {
 			},
 		});
 		expect(await screen.findByRole('heading', { level: 1, name: 'Staff Engineer' })).toBeTruthy();
-		const card = await screen.findByRole('region', { name: 'From a message' });
-		await userEvent.click(within(card).getByRole('button', { name: 'Update from text or PDF' }));
+		await openSection('More');
+		await userEvent.click(screen.getByRole('button', { name: 'Update from text or PDF' }));
 		await userEvent.type(
 			await screen.findByRole('textbox', { name: "Paste the recruiter's message" }),
 			'They retitled the role.',
@@ -165,7 +280,11 @@ describe('JobPanel', () => {
 		}
 	});
 
-	it('Overview is the job at a glance: pay, mode, links and the description, then Edit details', async () => {
+	it('split, the Job tab is the job at a glance: pay, mode, links and the description, then Edit details', async () => {
+		await wide(glance);
+	});
+
+	async function glance() {
 		const long = `Build the platform. ${'More detail. '.repeat(40)}`;
 		setup({
 			'GET /api/jobs/1': () => ({
@@ -201,13 +320,14 @@ describe('JobPanel', () => {
 		await userEvent.click(screen.getByRole('button', { name: 'Save' }));
 		expect(await screen.findByText('Saved')).toBeInTheDocument();
 		expect(screen.queryByLabelText('Title')).toBeNull();
-	});
+	}
 
 	it('Show more only when the description is clipped, whatever its length', async () => {
 		const long = `Build the platform. ${'More detail. '.repeat(40)}`;
 		const job = () => ({ ...detail(), description: long });
 		// Wide enough that all of it fits in five lines: nothing to show more of.
 		setup({ 'GET /api/jobs/1': job });
+		await openTab('Job');
 		const fits = await screen.findByRole('region', { name: 'Job details' });
 		expect(within(fits).queryByRole('button', { name: 'Show more' })).toBeNull();
 		cleanup();
@@ -216,6 +336,7 @@ describe('JobPanel', () => {
 		const box = vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(100);
 		try {
 			setup({ 'GET /api/jobs/1': job });
+			await openTab('Job');
 			const details = await screen.findByRole('region', { name: 'Job details' });
 			const text = within(details).getByText(/^Build the platform\./);
 			const more = within(details).getByRole('button', { name: 'Show more' });
@@ -238,6 +359,7 @@ describe('JobPanel', () => {
 		const box = vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(40);
 		try {
 			setup({ 'GET /api/jobs/1': () => ({ ...detail(), description: 'Short role.' }) });
+			await openTab('Job');
 			const details = await screen.findByRole('region', { name: 'Job details' });
 			expect(within(details).getByText('Short role.')).toBeInTheDocument();
 			expect(within(details).queryByRole('button', { name: /Show (more|less)/ })).toBeNull();
@@ -270,7 +392,7 @@ describe('JobPanel', () => {
 					},
 				}),
 			});
-			const overview = await screen.findByRole('tabpanel', { name: 'Overview' });
+			const overview = await screen.findByRole('tabpanel', { name: 'Job' });
 			const actions = screen.getByRole('complementary', { name: 'Actions' });
 			// Left: the job's details, its requirements (marked) and the company.
 			expect(within(overview).getByRole('region', { name: 'Job details' })).toBeInTheDocument();
@@ -286,10 +408,11 @@ describe('JobPanel', () => {
 		}
 	});
 
-	it('stacked, the fit summary sits under the status, near the top', async () => {
+	it('stacked, the fit summary leads the Summary tab, once', async () => {
 		setup();
-		const fit = await screen.findByRole('region', { name: 'Fit' });
-		expect(fit.closest('header')).not.toBeNull();
+		const summary = await screen.findByRole('tabpanel', { name: 'Summary' });
+		const fit = within(summary).getByRole('region', { name: 'Fit' });
+		expect(summary.firstElementChild?.firstElementChild).toBe(fit);
 		expect(screen.getAllByRole('region', { name: 'Fit' })).toHaveLength(1);
 	});
 
@@ -380,6 +503,7 @@ describe('JobPanel', () => {
 				return {};
 			},
 		});
+		await openTab('Job');
 		await userEvent.click(await screen.findByRole('button', { name: 'Edit details' }));
 		await userEvent.type(screen.getByLabelText('Location'), ', remote');
 		await userEvent.click(screen.getByRole('button', { name: 'Save' }));
@@ -905,12 +1029,14 @@ describe('JobPanel', () => {
 		await vi.waitFor(() => expect(loads).toBe(2));
 	});
 
-	it('edits must-haves from the Overview and PATCHes the list', async () => {
+	it('edits must-haves from the Job tab and PATCHes the list', async () => {
 		const calls = setup({
 			'GET /api/jobs/1': () => ({ ...detail(), mustHaves: ['TypeScript'] }),
 			'PATCH /api/jobs/1': () => ({}),
 		});
+		await openTab('Job');
 		expect(await screen.findByText('TypeScript')).toBeInTheDocument();
+		await userEvent.click(screen.getByRole('button', { name: 'Edit requirements' }));
 		await userEvent.type(screen.getByLabelText('Add a must-have'), 'Postgres{Enter}');
 		expect(calls.find((c) => c.method === 'PATCH')?.body).toEqual({
 			mustHaves: ['TypeScript', 'Postgres'],
@@ -930,7 +1056,9 @@ describe('JobPanel', () => {
 				return {};
 			},
 		});
-		const box = await screen.findByLabelText('Add a must-have');
+		await openTab('Job');
+		await userEvent.click(await screen.findByRole('button', { name: 'Edit requirements' }));
+		const box = screen.getByLabelText('Add a must-have');
 		await userEvent.type(box, 'A{Enter}');
 		await userEvent.type(box, 'B{Enter}');
 		release();
@@ -940,7 +1068,7 @@ describe('JobPanel', () => {
 		expect(screen.getByRole('button', { name: 'Remove B' })).toBeInTheDocument();
 	});
 
-	it('a notes save that reloads the job keeps unsaved Overview edits', async () => {
+	it('a notes save that reloads the job keeps unsaved Job tab edits', async () => {
 		let stamp = 0;
 		setup({
 			'GET /api/jobs/1': () => ({ ...detail(), updatedAt: stamp }),
@@ -949,13 +1077,16 @@ describe('JobPanel', () => {
 				return {};
 			},
 		});
+		await openTab('Job');
 		await userEvent.click(await screen.findByRole('button', { name: 'Edit details' }));
 		const title = screen.getByLabelText('Title');
 		await userEvent.clear(title);
 		await userEvent.type(title, 'Principal Engineer');
+		await openTab('Summary');
 		await userEvent.type(screen.getByLabelText('Notes'), 'Call back');
 		await userEvent.click(screen.getByRole('button', { name: 'Save notes' }));
 		expect(await screen.findByText('Notes saved')).toBeInTheDocument();
+		await openTab('Job');
 		expect(screen.getByLabelText('Title')).toHaveValue('Principal Engineer');
 	});
 
@@ -982,7 +1113,10 @@ describe('JobPanel', () => {
 	it('logging a call posts countsForDol true and shows "Logged for DOL"', async () => {
 		const calls = setup();
 		await openTab('Activity');
-		await userEvent.type(await screen.findByLabelText('Summary'), 'Talked to the recruiter');
+		await userEvent.type(
+			await screen.findByRole('textbox', { name: 'Summary' }),
+			'Talked to the recruiter',
+		);
 		await userEvent.type(screen.getByLabelText('Result'), 'Moving to screen');
 		await userEvent.click(screen.getByRole('button', { name: 'Log activity' }));
 		expect(await screen.findByText('Logged for DOL')).toBeInTheDocument();
@@ -1026,7 +1160,7 @@ describe('JobPanel', () => {
 		const withSelect = await screen.findByLabelText('With');
 		expect(withSelect).toHaveValue('');
 		await userEvent.selectOptions(withSelect, 'Pat Lee');
-		await userEvent.type(screen.getByLabelText('Summary'), 'Call');
+		await userEvent.type(screen.getByRole('textbox', { name: 'Summary' }), 'Call');
 		await userEvent.click(screen.getByRole('button', { name: 'Log activity' }));
 		await screen.findByText('Logged for DOL');
 		expect(calls[0]?.body).toMatchObject({ jobId: 1, contactId: 5, kind: 'call' });
@@ -1035,7 +1169,7 @@ describe('JobPanel', () => {
 	it('"With" is hidden when no one is linked', async () => {
 		setup();
 		await openTab('Activity');
-		await screen.findByLabelText('Summary');
+		await screen.findByRole('textbox', { name: 'Summary' });
 		expect(screen.queryByLabelText('With')).toBeNull();
 	});
 
@@ -1046,7 +1180,7 @@ describe('JobPanel', () => {
 		await openTab('Activity');
 
 		const log = async () => {
-			await userEvent.type(await screen.findByLabelText('Summary'), 'Call');
+			await userEvent.type(await screen.findByRole('textbox', { name: 'Summary' }), 'Call');
 			await userEvent.type(screen.getByLabelText('Next steps'), 'Send portfolio');
 			await userEvent.click(screen.getByRole('button', { name: 'Log activity' }));
 			return screen.findByText('Add task: Send portfolio?');
@@ -1567,7 +1701,8 @@ describe('JobPanel: what you sent', () => {
 describe('JobPanel: paste a thread', () => {
 	it('opens the thread flow, and its read carries the job', async () => {
 		const calls = setup({ 'POST /api/paste/thread': () => NORTHWIND_REVIEW });
-		await userEvent.click(await screen.findByRole('button', { name: 'Paste a thread' }));
+		await openSection('More');
+		await userEvent.click(screen.getByRole('button', { name: 'Paste a thread' }));
 		const dialog = await screen.findByRole('dialog', { name: 'Paste a thread' });
 		await userEvent.type(within(dialog).getByLabelText('Thread text'), 'Hi, thanks!');
 		await userEvent.click(within(dialog).getByRole('button', { name: 'Read' }));
@@ -1944,7 +2079,7 @@ describe('JobPanel: prep brief', () => {
 
 	it('Tailor opens the sheet for this job', async () => {
 		setup({ 'GET /api/jobs/1/resume': () => noVersions });
-		await userEvent.click(await screen.findByRole('button', { name: 'Tailor' }));
+		await tailor();
 		const sheet = await screen.findByRole('dialog', { name: 'Tailor · Acme, Staff Engineer' });
 		expect(await within(sheet).findByRole('button', { name: 'Draft resume' })).toBeInTheDocument();
 		expect(vi.mocked(fetch).mock.calls.map(([u]) => u)).toContain('/api/jobs/1/resume');
@@ -1973,7 +2108,8 @@ describe('JobPanel: prep brief', () => {
 				<JobPanel jobId={1} timeZone={TZ} onClose={onClose} onChanged={onChanged} />
 			</MemoryRouter>,
 		);
-		await userEvent.click(await screen.findByRole('button', { name: 'Delete job' }));
+		await openSection('More');
+		await userEvent.click(screen.getByRole('button', { name: 'Delete job' }));
 		const dialog = await screen.findByRole('dialog', { name: 'Delete Staff Engineer at Acme?' });
 		expect(calls.filter((c) => c.method === 'DELETE')).toEqual([]);
 		await userEvent.click(within(dialog).getByRole('button', { name: 'Delete job' }));
@@ -2015,21 +2151,22 @@ describe('JobPanel: real-user fixes', () => {
 		expect(screen.getByRole('alert')).toHaveTextContent("Couldn't load this job.");
 		fail = false;
 		await userEvent.click(retry);
-		expect(await screen.findByRole('tab', { name: 'Overview' })).toBeInTheDocument();
+		expect(await screen.findByRole('tab', { name: 'Summary' })).toBeInTheDocument();
 		expect(screen.queryByText("Couldn't load this job.")).toBeNull();
 	});
 
 	it('typed text survives a switch to another tab and back', async () => {
 		mountAt('/');
+		await openTab('Job');
 		await userEvent.click(await screen.findByRole('button', { name: 'Edit details' }));
 		const title = screen.getByLabelText('Title');
 		await userEvent.type(title, ' II');
 		await openTab('Activity');
-		await userEvent.type(await screen.findByLabelText('Summary'), 'Called Sam');
-		await openTab('Overview');
+		await userEvent.type(await screen.findByRole('textbox', { name: 'Summary' }), 'Called Sam');
+		await openTab('Job');
 		expect(screen.getByLabelText('Title')).toHaveValue('Staff Engineer II');
 		await openTab('Activity');
-		expect(screen.getByLabelText('Summary')).toHaveValue('Called Sam');
+		expect(screen.getByRole('textbox', { name: 'Summary' })).toHaveValue('Called Sam');
 	});
 
 	it('keeps the open tab in ?tab=, so a reload opens it again', async () => {
@@ -2040,13 +2177,16 @@ describe('JobPanel: real-user fixes', () => {
 		);
 		await openTab('Interviews');
 		expect(search()).toBe('?job=1&tab=interviews');
-		await openTab('Overview');
+		// Stacked, the page opens on Summary: the Job tab is kept in the URL, Summary isn't.
+		await openTab('Job');
+		expect(search()).toBe('?job=1&tab=overview');
+		await openTab('Summary');
 		expect(search()).toBe('?job=1');
 	});
 
 	it('Tailor keeps ?tailor=1 while its sheet is open, so a reload reopens it; closing drops it', async () => {
 		mountAt('/?job=1');
-		await userEvent.click(await screen.findByRole('button', { name: 'Tailor' }));
+		await tailor();
 		const sheet = await screen.findByRole('dialog', { name: 'Tailor · Acme, Staff Engineer' });
 		expect(search()).toBe('?job=1&tailor=1');
 		await userEvent.click(within(sheet).getByRole('button', { name: 'Close' }));

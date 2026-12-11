@@ -46,6 +46,7 @@ import { Activity } from './ActivityTab';
 import { ApplicationCard } from './ApplicationCard';
 import { DeleteJobDialog } from './DeleteJobDialog';
 import { FitSummary } from './FitSummary';
+import { requirementRows } from './fit';
 import { Interviews } from './InterviewsTab';
 import { People } from './PeopleTab';
 import { takePrefetchedCompany, takePrefetchedJob } from './prefetch';
@@ -60,13 +61,16 @@ const TailorSheet = lazy(() =>
 
 const btn = 'h-11 md:h-9';
 const NO_RESUME: CanAttachResume = { ok: false, reason: NO_RESUME_REASON };
-const TABS = ['overview', 'people', 'activity', 'interviews', 'tasks'] as const;
+// 'overview' is the Job tab (the name older links use). Summary is the stacked page's own: split,
+// what it holds is the right-hand column.
+const TABS = ['summary', 'overview', 'people', 'activity', 'interviews', 'tasks'] as const;
 type Tab = (typeof TABS)[number];
 
 /**
- * One job as a page in place of the Pipeline list: its Overview, People, Activity, Interviews
- * and Tasks tabs, beside what to do next (status, email, tailoring, follow-up). `onClose` goes
- * back to the list; `onChanged` lets the list refresh.
+ * One job as a page in place of the Pipeline list: its Job, People, Activity, Interviews and
+ * Tasks tabs, beside what to do next (status, fit, notes, tailoring). Stacked, what to do next is
+ * a Summary tab of its own, first, and each tab's sections open and close. `onClose` goes back to
+ * the list; `onChanged` lets the list refresh.
  */
 export function JobPanel({
 	jobId,
@@ -148,9 +152,18 @@ export function JobPanel({
 	// Mounted from its first open on, so closing it still animates out.
 	const [tailorSeen, setTailorSeen] = useState(tailoring);
 	if (tailoring && !tailorSeen) setTailorSeen(true);
-	const tab = TABS.find((t) => t === params.get('tab')) ?? 'overview';
+	const split = useSplit();
+	// Opens on Summary when stacked, on the job when split (where Summary is the right-hand column).
+	const home: Tab = split ? 'overview' : 'summary';
+	const asked = TABS.find((t) => t === params.get('tab'));
+	const tab = asked === 'summary' && split ? 'overview' : (asked ?? home);
 	// Tabs stay mounted once seen, so typing in one survives a switch to another.
 	const [seen, setSeen] = useState(() => new Set([tab]));
+	if (!seen.has(tab)) setSeen(new Set(seen).add(tab));
+	const pick = (t: Tab) => {
+		setSeen((s) => new Set(s).add(t));
+		setParam('tab', t === home ? null : t);
+	};
 	// (Hidden, not just out of sight: screen readers skip them too.)
 	const keep = (t: Tab) => ({
 		forceMount: seen.has(t) ? (true as const) : undefined,
@@ -255,7 +268,8 @@ export function JobPanel({
 	}, [load, onChanged]);
 
 	const place = job ? [job.company.name, job.location, job.workMode].filter(Boolean) : [];
-	const split = useSplit();
+	// Stacked, each section opens and closes from its heading; split, they stay as they are.
+	const fold = (defaultOpen: boolean, hint?: string) => (split ? undefined : { defaultOpen, hint });
 	const statusControl =
 		status ??
 		(job && (
@@ -263,6 +277,78 @@ export function JobPanel({
 				{job.status.label}
 			</Badge>
 		));
+
+	const reqs = job
+		? requirementRows({ mustHaves: job.mustHaves, niceToHaves: job.niceToHaves }, job.fitBreakdown)
+		: [];
+	const count = (r: 'missing' | 'partial' | 'met') =>
+		reqs.filter((x) => x.scored?.result === r).length;
+	const reqHint = job?.fitBreakdown
+		? `${count('missing')} missing · ${count('partial')} partly · ${count('met')} met`
+		: undefined;
+	// You and this application: the right-hand column when split, the Summary tab when stacked.
+	const yours = job && (
+		<>
+			<FitSummary
+				key={job.id}
+				job={job}
+				onScored={changed}
+				fold={fold(true)}
+				onShowAll={
+					split
+						? undefined
+						: () => {
+								pick('overview');
+								requestAnimationFrame(() =>
+									document.getElementById(`jp-reqs-${job.id}`)?.scrollIntoView?.(),
+								);
+							}
+				}
+			/>
+			{job.application && <ApplicationCard application={job.application} />}
+			{/* The offer moment's follow-up has its own Add offer details meanwhile. */}
+			{!offerPlaying && <OfferLine job={job} onSaved={changed} />}
+			<SectionCard title="Notes & prep" fold={fold(true)}>
+				<NotesForm key={job.id} job={job} onSaved={changed} />
+			</SectionCard>
+			<SectionCard
+				title="Tailor"
+				fold={fold(false, 'Resume, cover letter and screening answers for this job')}
+			>
+				<div className="grid gap-g13 px-g21 py-g13">
+					<p className="text-muted-foreground">
+						A resume, cover letter and screening answers for this job, each checked against your
+						profile.
+					</p>
+					<Button
+						type="button"
+						variant="outline"
+						className={`${btn} w-fit`}
+						onClick={() => setTailoring(true)}
+					>
+						<WandSparklesIcon aria-hidden /> Tailor
+					</Button>
+				</div>
+			</SectionCard>
+			{/* Both take what a recruiter sent: one updates the job, the other logs the conversation.
+			    Logging a call by hand is the Activity tab's own form. Stacked, Delete joins them. */}
+			<SectionCard
+				title={split ? 'From a message' : 'More'}
+				fold={fold(false, 'Update from text or PDF, paste a thread, delete')}
+			>
+				<div className="flex flex-wrap gap-g8 px-g21 py-g13">
+					<Button type="button" variant="outline" className={btn} onClick={() => setUpdating(true)}>
+						<FileTextIcon aria-hidden /> Update from text or PDF
+					</Button>
+					<Button type="button" variant="outline" className={btn} onClick={() => setPasting(true)}>
+						<ClipboardPasteIcon aria-hidden /> Paste a thread
+					</Button>
+					{!split && <DeleteButton onClick={() => setDeleting(true)} />}
+				</div>
+			</SectionCard>
+			{split && <DeleteButton onClick={() => setDeleting(true)} />}
+		</>
+	);
 
 	return (
 		// Shares its name with the job's Pipeline row, which grows into it (useJobMorph).
@@ -293,14 +379,15 @@ export function JobPanel({
 				>
 					{job?.title ?? 'Job'}
 				</h1>
-				{/* Stacked, the Actions column ends a long page: keep the status in reach. */}
+				{/* Stacked, the status, pay and where to apply stay above the tabs, on every tab. */}
 				{job && !split && (
-					<section aria-label="Status" className="flex flex-wrap items-center gap-g13">
-						{statusControl}
-					</section>
+					<div className="flex flex-wrap items-center gap-x-g13 gap-y-g5 text-body">
+						<section aria-label="Status" className="flex flex-wrap items-center gap-g13">
+							{statusControl}
+						</section>
+						<JobFacts job={job} />
+					</div>
 				)}
-				{/* Stacked, the right-hand column comes after the tabs: the fit stays near the top. */}
-				{job && !split && <FitSummary key={job.id} job={job} onScored={changed} />}
 			</header>
 			{job && (
 				<DeleteJobDialog
@@ -363,33 +450,71 @@ export function JobPanel({
 								void changed();
 							}}
 						/>
-						<Tabs
-							value={tab}
-							onValueChange={(t) => {
-								setSeen((s) => new Set(s).add(t as Tab));
-								setParam('tab', t === 'overview' ? null : t);
-							}}
-							className="min-w-0"
-						>
+						<Tabs value={tab} onValueChange={(t) => pick(t as Tab)} className="min-w-0">
 							<TabsList>
-								<TabsTrigger value="overview">Overview</TabsTrigger>
+								{!split && <TabsTrigger value="summary">Summary</TabsTrigger>}
+								<TabsTrigger value="overview">Job</TabsTrigger>
 								<TabsTrigger value="people">People</TabsTrigger>
 								<TabsTrigger value="activity">Activity</TabsTrigger>
 								<TabsTrigger value="interviews">Interviews</TabsTrigger>
 								<TabsTrigger value="tasks">Tasks</TabsTrigger>
 							</TabsList>
+							{!split && (
+								<TabsContent value="summary" {...keep('summary')}>
+									<div className="grid grid-cols-[minmax(0,1fr)] gap-g21 pt-g13">{yours}</div>
+								</TabsContent>
+							)}
 							<TabsContent value="overview" {...keep('overview')}>
 								{/* The job itself: its details, what it asks for, and the company. */}
-								<div className="grid gap-g34 pt-g13">
-									<JobDetails key={job.id} job={job} revision={updated} onSaved={changed} />
-									<Requirements key={`req-${job.id}`} job={job} onSaved={changed} />
-									<CompanyCard
-										key={job.company.id}
-										companyId={job.company.id}
-										initial={company?.id === job.company.id ? company : undefined}
-										onChanged={() => void changed()}
-									/>
-								</div>
+								{split ? (
+									<div className="grid gap-g34 pt-g13">
+										<JobDetails key={job.id} job={job} revision={updated} onSaved={changed} />
+										<Requirements key={`req-${job.id}`} job={job} onSaved={changed} />
+										<CompanyCard
+											key={job.company.id}
+											companyId={job.company.id}
+											initial={company?.id === job.company.id ? company : undefined}
+											onChanged={() => void changed()}
+										/>
+									</div>
+								) : (
+									<div className="grid grid-cols-[minmax(0,1fr)] gap-g21 pt-g13">
+										<SectionCard title="About the role" fold={fold(true)}>
+											<div className="px-g21 py-g13">
+												<JobDetails
+													key={job.id}
+													job={job}
+													revision={updated}
+													onSaved={changed}
+													facts={false}
+												/>
+											</div>
+										</SectionCard>
+										<SectionCard
+											id={`jp-reqs-${job.id}`}
+											title={`Requirements · ${reqs.length}`}
+											fold={fold(true, reqHint)}
+										>
+											<div className="px-g21 py-g13">
+												<Requirements key={`req-${job.id}`} job={job} onSaved={changed} bare />
+											</div>
+										</SectionCard>
+										<SectionCard
+											title={job.company.name}
+											fold={fold(false, 'Website, size, industry and document color')}
+										>
+											<div className="px-g21 py-g13">
+												<CompanyCard
+													key={job.company.id}
+													companyId={job.company.id}
+													initial={company?.id === job.company.id ? company : undefined}
+													onChanged={() => void changed()}
+													bare
+												/>
+											</div>
+										</SectionCard>
+									</div>
+								)}
 							</TabsContent>
 							<TabsContent value="people" {...keep('people')}>
 								<People job={job} onChange={changed} />
@@ -440,68 +565,16 @@ export function JobPanel({
 							</TabsContent>
 						</Tabs>
 					</div>
-					<aside aria-label="Actions" className="grid grid-cols-[minmax(0,1fr)] gap-g21">
-						{split && (
+					{split && (
+						<aside aria-label="Actions" className="grid grid-cols-[minmax(0,1fr)] gap-g21">
 							<SectionCard title="Status">
 								<div className="flex flex-wrap items-center gap-g13 px-g21 py-g13">
 									{statusControl}
 								</div>
 							</SectionCard>
-						)}
-						{split && <FitSummary key={job.id} job={job} onScored={changed} />}
-						{job.application && <ApplicationCard application={job.application} />}
-						{/* The offer moment's follow-up has its own Add offer details meanwhile. */}
-						{!offerPlaying && <OfferLine job={job} onSaved={changed} />}
-						<SectionCard title="Notes & prep">
-							<NotesForm key={job.id} job={job} onSaved={changed} />
-						</SectionCard>
-						<SectionCard title="Tailor">
-							<div className="grid gap-g13 px-g21 py-g13">
-								<p className="text-muted-foreground">
-									A resume, cover letter and screening answers for this job, each checked against
-									your profile.
-								</p>
-								<Button
-									type="button"
-									variant="outline"
-									className={`${btn} w-fit`}
-									onClick={() => setTailoring(true)}
-								>
-									<WandSparklesIcon aria-hidden /> Tailor
-								</Button>
-							</div>
-						</SectionCard>
-						{/* Both take what a recruiter sent: one updates the job, the other logs the conversation.
-						    Logging a call by hand is the Activity tab's own form. */}
-						<SectionCard title="From a message">
-							<div className="flex flex-wrap gap-g8 px-g21 py-g13">
-								<Button
-									type="button"
-									variant="outline"
-									className={btn}
-									onClick={() => setUpdating(true)}
-								>
-									<FileTextIcon aria-hidden /> Update from text or PDF
-								</Button>
-								<Button
-									type="button"
-									variant="outline"
-									className={btn}
-									onClick={() => setPasting(true)}
-								>
-									<ClipboardPasteIcon aria-hidden /> Paste a thread
-								</Button>
-							</div>
-						</SectionCard>
-						<Button
-							type="button"
-							variant="ghost"
-							className={`${btn} w-fit text-destructive`}
-							onClick={() => setDeleting(true)}
-						>
-							<Trash2Icon aria-hidden /> Delete job
-						</Button>
-					</aside>
+							{yours}
+						</aside>
+					)}
 				</div>
 			)}
 		</article>
@@ -509,6 +582,19 @@ export function JobPanel({
 }
 
 /** Links to the job's offer, or (in the Offer status, with none yet) starts one. */
+function DeleteButton({ onClick }: { onClick: () => void }) {
+	return (
+		<Button
+			type="button"
+			variant="ghost"
+			className={`${btn} w-fit text-destructive`}
+			onClick={onClick}
+		>
+			<Trash2Icon aria-hidden /> Delete job
+		</Button>
+	);
+}
+
 function OfferLine({ job, onSaved }: { job: JobDetail; onSaved: () => Promise<void> }) {
 	const [adding, setAdding] = useState(false);
 	if (job.offerId !== null)
@@ -636,6 +722,36 @@ function pay({ salaryMin: min, salaryMax: max }: JobDetail): string | null {
 const isUrl = (s: string) => /^https?:\/\//i.test(s);
 const linkCls = 'inline-flex min-h-11 items-center text-primary underline md:min-h-0';
 
+/** Pay, work mode, where to apply and the post, as items for a row the caller lays out. */
+function JobFacts({ job }: { job: JobDetail }) {
+	const facts = [pay(job), job.workMode && WORK_MODE[job.workMode]].filter(Boolean) as string[];
+	const apply = job.applyTarget?.trim();
+	return (
+		<>
+			{facts.map((f) => (
+				<span key={f}>{f}</span>
+			))}
+			{apply &&
+				(isUrl(apply) ? (
+					<a href={apply} target="_blank" rel="noopener noreferrer" className={linkCls}>
+						Apply ↗
+					</a>
+				) : apply.includes('@') ? (
+					<a href={`mailto:${apply}`} className={linkCls}>
+						{`Apply: ${apply}`}
+					</a>
+				) : (
+					<span>{`Apply: ${apply}`}</span>
+				))}
+			{job.sourceUrl && (
+				<a href={job.sourceUrl} target="_blank" rel="noopener noreferrer" className={linkCls}>
+					Job post ↗
+				</a>
+			)}
+		</>
+	);
+}
+
 /**
  * The job at a glance: pay, work mode, where to apply and the post, then the description. The
  * header already says the title, company and place. Edit details opens the form in its place.
@@ -644,8 +760,11 @@ function JobDetails({
 	job,
 	revision,
 	onSaved,
+	facts = true,
 }: {
 	job: JobDetail;
+	/** False when the page's header shows pay and where to apply already. */
+	facts?: boolean;
 	/** Changes when the job was updated from elsewhere, so an open form shows the saved values. */
 	revision: number;
 	onSaved: () => Promise<void>;
@@ -681,31 +800,10 @@ function JobDetails({
 				}}
 			/>
 		);
-	const facts = [pay(job), job.workMode && WORK_MODE[job.workMode]].filter(Boolean) as string[];
-	const apply = job.applyTarget?.trim();
 	return (
 		<section aria-label="Job details" className="grid gap-g13">
 			<div className="flex flex-wrap items-center gap-x-g13 gap-y-g5 text-body">
-				{facts.map((f) => (
-					<span key={f}>{f}</span>
-				))}
-				{apply &&
-					(isUrl(apply) ? (
-						<a href={apply} target="_blank" rel="noopener noreferrer" className={linkCls}>
-							Apply ↗
-						</a>
-					) : apply.includes('@') ? (
-						<a href={`mailto:${apply}`} className={linkCls}>
-							{`Apply: ${apply}`}
-						</a>
-					) : (
-						<span>{`Apply: ${apply}`}</span>
-					))}
-				{job.sourceUrl && (
-					<a href={job.sourceUrl} target="_blank" rel="noopener noreferrer" className={linkCls}>
-						Job post ↗
-					</a>
-				)}
+				{facts && <JobFacts job={job} />}
 				<div className="ml-auto flex items-center gap-g8">
 					<SaveNote state={saved ? 'saved' : 'idle'} />
 					<Button

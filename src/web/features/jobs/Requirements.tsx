@@ -15,6 +15,10 @@ const MARK = {
 	missing: { sign: '✗', label: 'Missing', className: 'text-destructive' },
 } as const;
 
+// Gaps first: what's missing, then what's partly met, then the rest in the job's order.
+const RANK = { missing: 0, partial: 1, met: 2 } as const;
+const rank = (r: RequirementRow) => (r.scored ? RANK[r.scored.result] : 2);
+
 const factLabel = (f: FactRow) => f.text ?? [f.title, f.company].filter(Boolean).join(' at ');
 
 /** ✓, ◐ or ✗, read out as Met, Partly or Missing. */
@@ -61,10 +65,21 @@ function Why({ row, facts }: { row: RequirementRow; facts: Map<number, string> }
 
 /**
  * The job's must-haves and nice-to-haves in one list, each marked with how it fits the profile
- * (✓ met, ◐ partly, ✗ missing); open one to see why. Adding or removing a line saves at once.
+ * (✓ met, ◐ partly, ✗ missing), gaps first; open one to see why. Edit shows Remove and Add, and
+ * each change saves at once.
  */
-export function Requirements({ job, onSaved }: { job: JobDetail; onSaved: () => Promise<void> }) {
+export function Requirements({
+	job,
+	onSaved,
+	bare = false,
+}: {
+	job: JobDetail;
+	onSaved: () => Promise<void>;
+	/** Inside a card that already says Requirements: no heading of its own. */
+	bare?: boolean;
+}) {
 	const [error, setError] = useState(false);
+	const [editing, setEditing] = useState(false);
 	// The lists as last edited here, so a second edit made before the first save lands builds on it.
 	const [lists, setLists] = useState({ mustHaves: job.mustHaves, niceToHaves: job.niceToHaves });
 	const pending = useRef(0);
@@ -111,24 +126,40 @@ export function Requirements({ job, onSaved }: { job: JobDetail; onSaved: () => 
 	const rows = requirementRows(lists, b);
 	const unscored = !!b && rows.some((r) => r.index !== null && !r.scored);
 	return (
-		<section aria-labelledby={`jp-req-${job.id}`} className="grid gap-g13">
-			<div className="flex flex-wrap items-baseline justify-between gap-x-g13">
-				<h2 id={`jp-req-${job.id}`} className="font-semibold text-body">
-					Requirements
-				</h2>
+		<section
+			aria-labelledby={bare ? undefined : `jp-req-${job.id}`}
+			aria-label={bare ? 'Requirements' : undefined}
+			className="grid gap-g13"
+		>
+			<div className="flex flex-wrap items-center gap-x-g13 gap-y-g5">
+				{!bare && (
+					<h2 id={`jp-req-${job.id}`} className="font-semibold text-body">
+						Requirements
+					</h2>
+				)}
 				{b && (
 					<p aria-hidden className="text-muted-foreground text-small">
 						<span className="text-ok">✓</span> met · <span className="text-warn">◐</span> partly ·{' '}
 						<span className="text-destructive">✗</span> missing
 					</p>
 				)}
+				<Button
+					type="button"
+					variant="outline"
+					className="ml-auto h-11 md:h-9"
+					aria-label={editing ? 'Done editing requirements' : 'Edit requirements'}
+					onClick={() => setEditing((e) => !e)}
+				>
+					{editing ? 'Done' : 'Edit'}
+				</Button>
 			</div>
 			{(['must', 'nice'] as const).map((kind) => (
 				<Group
 					key={kind}
 					kind={kind}
-					rows={rows.filter((r) => r.kind === kind)}
+					rows={rows.filter((r) => r.kind === kind).sort((x, y) => rank(x) - rank(y))}
 					facts={facts}
+					editing={editing}
 					onChange={(items) => void save(kind, items)}
 					items={lists[LIST[kind]]}
 				/>
@@ -152,12 +183,14 @@ function Group({
 	rows,
 	items,
 	facts,
+	editing,
 	onChange,
 }: {
 	kind: Kind;
 	rows: RequirementRow[];
 	items: string[];
 	facts: Map<number, string>;
+	editing: boolean;
 	onChange: (items: string[]) => void;
 }) {
 	const [next, setNext] = useState('');
@@ -170,6 +203,7 @@ function Group({
 	return (
 		<div className="grid gap-g5">
 			<h3 className="text-muted-foreground text-small">{GROUP[kind]}</h3>
+			{rows.length === 0 && !editing && <p className="text-body text-muted-foreground">None</p>}
 			{rows.length > 0 && (
 				<ul className="grid gap-g3">
 					{rows.map((r, i) => (
@@ -198,7 +232,7 @@ function Group({
 									<span className="min-w-0 flex-1">{r.text}</span>
 								</span>
 							)}
-							{r.index !== null && (
+							{editing && r.index !== null && (
 								<Button
 									type="button"
 									variant="ghost"
@@ -214,27 +248,29 @@ function Group({
 					))}
 				</ul>
 			)}
-			<div className="flex gap-g8">
-				<Input
-					id={inputId}
-					aria-label={`Add a ${NOUN[kind]}`}
-					placeholder={`Add a ${NOUN[kind]}`}
-					className="h-11 md:h-9"
-					maxLength={300}
-					value={next}
-					onChange={(e) => setNext(e.target.value)}
-					onKeyDown={(e) => {
-						// Not an Enter that picks a word in an input method (Japanese, Chinese…).
-						if (e.key === 'Enter' && !composing(e)) {
-							e.preventDefault();
-							add();
-						}
-					}}
-				/>
-				<Button type="button" variant="outline" className="h-11 md:h-9" onClick={add}>
-					Add
-				</Button>
-			</div>
+			{editing && (
+				<div className="flex gap-g8">
+					<Input
+						id={inputId}
+						aria-label={`Add a ${NOUN[kind]}`}
+						placeholder={`Add a ${NOUN[kind]}`}
+						className="h-11 md:h-9"
+						maxLength={300}
+						value={next}
+						onChange={(e) => setNext(e.target.value)}
+						onKeyDown={(e) => {
+							// Not an Enter that picks a word in an input method (Japanese, Chinese…).
+							if (e.key === 'Enter' && !composing(e)) {
+								e.preventDefault();
+								add();
+							}
+						}}
+					/>
+					<Button type="button" variant="outline" className="h-11 md:h-9" onClick={add}>
+						Add
+					</Button>
+				</div>
+			)}
 		</div>
 	);
 }
