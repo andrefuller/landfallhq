@@ -71,6 +71,12 @@ describe('Requirements', () => {
 		expect(ts.open).toBe(true);
 		expect(within(ts).getByText('Used daily')).toBeInTheDocument();
 		expect(await within(ts).findAllByText('Built a TS monorepo')).toHaveLength(1);
+		// Bulleted: the clamp is on the text inside each item, so the item keeps its bullet.
+		const fact = within(ts).getByText('Built a TS monorepo');
+		expect(fact).toHaveClass('line-clamp-3');
+		const item = fact.closest('li') as HTMLElement;
+		expect(item.className).not.toMatch(/line-clamp|flex|grid|block/);
+		expect(item.closest('ul')).toHaveClass('list-disc');
 		const rust = screen.getByText('Rust').closest('details') as HTMLElement;
 		expect(within(rust).getByText('No evidence in your profile')).toBeInTheDocument();
 	});

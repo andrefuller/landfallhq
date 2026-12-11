@@ -146,6 +146,22 @@ describe("the page keeps its scrollbar's room", () => {
 	});
 });
 
+describe("a requirement's evidence keeps its bullets", () => {
+	let css = '';
+	beforeAll(async () => {
+		css = await build(['list-disc', 'line-clamp-3']);
+	}, 30_000);
+
+	it('list-disc draws a disc', () => {
+		expect(rule(css, 'list-disc')).toMatch(/list-style-type:\s*disc/);
+	});
+
+	it('line-clamp swaps the display (so it goes on the text, never on the list item)', () => {
+		// An <li> needs display: list-item for its bullet; -webkit-box replaces it.
+		expect(rule(css, 'line-clamp-3')).toMatch(/display:\s*-webkit-box/);
+	});
+});
+
 describe('every animation class in the UI components has CSS behind it', () => {
 	const files = readdirSync(ui)
 		.filter((f) => f.endsWith('.tsx') && !f.includes('.test.'))

@@ -189,11 +189,8 @@ describe('JobPanel', () => {
 			'href',
 			'https://acme.test/post',
 		);
-		// A long description shows its first lines until Show more.
-		const text = within(details).getByText(/^Build the platform\./);
-		expect(text).toHaveClass('line-clamp-5');
-		await userEvent.click(within(details).getByRole('button', { name: 'Show more' }));
-		expect(text).not.toHaveClass('line-clamp-5');
+		// The description shows its first lines; jsdom lays nothing out, so here nothing is hidden.
+		expect(within(details).getByText(/^Build the platform\./)).toHaveClass('line-clamp-5');
 		// No form until Edit details; Cancel goes back, Save goes back and says Saved.
 		expect(screen.queryByLabelText('Title')).toBeNull();
 		await userEvent.click(within(details).getByRole('button', { name: 'Edit details' }));
@@ -204,6 +201,50 @@ describe('JobPanel', () => {
 		await userEvent.click(screen.getByRole('button', { name: 'Save' }));
 		expect(await screen.findByText('Saved')).toBeInTheDocument();
 		expect(screen.queryByLabelText('Title')).toBeNull();
+	});
+
+	it('Show more only when the description is clipped, whatever its length', async () => {
+		const long = `Build the platform. ${'More detail. '.repeat(40)}`;
+		const job = () => ({ ...detail(), description: long });
+		// Wide enough that all of it fits in five lines: nothing to show more of.
+		setup({ 'GET /api/jobs/1': job });
+		const fits = await screen.findByRole('region', { name: 'Job details' });
+		expect(within(fits).queryByRole('button', { name: 'Show more' })).toBeNull();
+		cleanup();
+		// Clipped: the clamped text is taller than its box.
+		const tall = vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockReturnValue(200);
+		const box = vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(100);
+		try {
+			setup({ 'GET /api/jobs/1': job });
+			const details = await screen.findByRole('region', { name: 'Job details' });
+			const text = within(details).getByText(/^Build the platform\./);
+			const more = within(details).getByRole('button', { name: 'Show more' });
+			expect(more).toHaveAttribute('aria-expanded', 'false');
+			await userEvent.click(more);
+			expect(text).not.toHaveClass('line-clamp-5');
+			const less = within(details).getByRole('button', { name: 'Show less' });
+			expect(less).toHaveAttribute('aria-expanded', 'true');
+			await userEvent.click(less);
+			expect(text).toHaveClass('line-clamp-5');
+			expect(within(details).getByRole('button', { name: 'Show more' })).toBeInTheDocument();
+		} finally {
+			tall.mockRestore();
+			box.mockRestore();
+		}
+	});
+
+	it('a short description is never clipped, and has no Show more', async () => {
+		const tall = vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockReturnValue(40);
+		const box = vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(40);
+		try {
+			setup({ 'GET /api/jobs/1': () => ({ ...detail(), description: 'Short role.' }) });
+			const details = await screen.findByRole('region', { name: 'Job details' });
+			expect(within(details).getByText('Short role.')).toBeInTheDocument();
+			expect(within(details).queryByRole('button', { name: /Show (more|less)/ })).toBeNull();
+		} finally {
+			tall.mockRestore();
+			box.mockRestore();
+		}
 	});
 
 	it('splits the page: the job on the left, you and the application on the right', async () => {
