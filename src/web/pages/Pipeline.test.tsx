@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, useLocation, useNavigate } from 'react-router';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import type { JobListItem, StatusRow } from '../../shared/api';
 import { PREFETCH_FRESH_MS } from '../features/jobs/prefetch';
 import { JOB_MORPH } from '../features/jobs/useJobMorph';
@@ -441,7 +441,17 @@ describe('growing a row into its job page', () => {
 		};
 	}
 
+	/** As on a screen 1280px or wider, where the job, with its company card, is the opening view. */
+	function wide() {
+		const real = window.matchMedia;
+		window.matchMedia = (q: string) => ({ ...real(q), matches: q === '(min-width: 80rem)' });
+		onTestFinished(() => {
+			window.matchMedia = real;
+		});
+	}
+
 	it('the job page first draws with its company card in place, so nothing below it jumps', async () => {
+		wide();
 		const { pages, cards } = fakeViewTransitions();
 		mockApi([job(1, 'Staff Engineer', applied)]);
 		const slow = hold('/api/companies/1');
@@ -468,6 +478,7 @@ describe('growing a row into its job page', () => {
 			.length;
 
 	it('pressing a row starts reading its company too, and the card uses that read', async () => {
+		wide();
 		fakeViewTransitions();
 		mockApi([job(1, 'Staff Engineer', applied)]);
 		mount();
@@ -482,6 +493,7 @@ describe('growing a row into its job page', () => {
 	});
 
 	it("a company that can't be read doesn't stop the job opening; its card says so", async () => {
+		wide();
 		fakeViewTransitions();
 		mockApi([job(1, 'Staff Engineer', applied)]);
 		hold('/api/companies/1').fail();
@@ -937,7 +949,7 @@ describe('Pipeline', () => {
 		// The job replaces the list, as a page of its own.
 		const panel = await screen.findByRole('article', { name: 'Applied Job' });
 		expect(screen.queryByRole('switch', { name: /^Show closed/ })).toBeNull();
-		expect(within(panel).getByRole('tab', { name: 'Overview' })).toBeInTheDocument();
+		expect(within(panel).getByRole('tab', { name: 'Summary' })).toBeInTheDocument();
 	});
 });
 

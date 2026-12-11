@@ -1,6 +1,6 @@
 import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, onTestFinished } from 'vitest';
 import type { InterviewRow, JobDetail, StatusRow } from '../../shared/api';
 import {
 	controlCount,
@@ -118,7 +118,7 @@ const round: InterviewRow = {
 	createdAt: 0,
 } as InterviewRow;
 
-const TABS = ['Overview', 'People', 'Activity', 'Interviews', 'Tasks'];
+const TABS = ['Summary', 'Job', 'People', 'Activity', 'Interviews', 'Tasks'];
 
 /** The job's page as Pipeline shows it, on the given tab, with its rows drawn. */
 async function openJob(tab: string) {
@@ -137,7 +137,8 @@ async function openJob(tab: string) {
 	const panel = screen.getByRole('tabpanel');
 	// Each tab's rows: something it holds, drawn.
 	const row = {
-		Overview: 'Edit details',
+		Summary: 'Save notes',
+		Job: 'Edit details',
 		People: 'Pat Lee',
 		Activity: 'Called Pat',
 		Interviews: 'Round 1',
@@ -161,14 +162,24 @@ describe('the job page', () => {
 		expect(small).toEqual([]);
 	});
 
-	it('beside your notes, lists four things to do next: Tailor, two ways in from a message, and Delete', async () => {
-		const { article } = await openJob('Overview');
+	it('split, beside your notes, lists four things to do next: Tailor, two ways in from a message, and Delete', async () => {
+		const real = window.matchMedia;
+		window.matchMedia = (q: string) => ({ ...real(q), matches: q === '(min-width: 80rem)' });
+		onTestFinished(() => {
+			window.matchMedia = real;
+		});
+		const { article } = await openJob('Job');
 		const actions = within(article).getByRole('complementary', { name: 'Actions' });
 		// The right-hand column is about you and this application: your notes are kept there too.
 		const notes = within(actions).getByRole('region', { name: 'Notes & prep' });
 		expect(within(notes).getByRole('textbox', { name: 'Notes' })).toBeInTheDocument();
-		const next = interactive(actions).filter((el) => !notes.contains(el));
-		expect(next).toHaveLength(controlCount(actions) - interactive(notes).length);
+		// The status and the fit lead the column; after them, your notes and what to do next.
+		const lead = ['Status', 'Fit'].map((name) => within(actions).getByRole('region', { name }));
+		const kept = [notes, ...lead];
+		const next = interactive(actions).filter((el) => !kept.some((k) => k.contains(el)));
+		expect(next).toHaveLength(
+			controlCount(actions) - kept.reduce((n, k) => n + interactive(k).length, 0),
+		);
 		expect(next.length).toBeLessThanOrEqual(4);
 		expect(next.map((el) => el.textContent?.trim())).toEqual([
 			'Tailor',
@@ -178,5 +189,21 @@ describe('the job page', () => {
 		]);
 		// Logging a call is the Activity tab's own form, not a second button that opens it.
 		expect(within(actions).queryByRole('button', { name: /Log a call/ })).toBeNull();
+	});
+
+	it('stacked, Summary shows the fit and your notes; the rest waits behind closed headings', async () => {
+		const { article } = await openJob('Summary');
+		const summary = within(article).getByRole('tabpanel', { name: 'Summary' });
+		const notes = within(summary).getByRole('region', { name: 'Notes & prep' });
+		// Outside your notes: the fit's heading and Score fit, then two closed headings.
+		const rest = interactive(summary)
+			.filter((el) => !notes.contains(el))
+			.map((el) => el.textContent?.trim());
+		expect(rest).toEqual([
+			'Fit',
+			'Score fit',
+			'TailorResume, cover letter and screening answers for this job',
+			'MoreUpdate from text or PDF, paste a thread, delete',
+		]);
 	});
 });

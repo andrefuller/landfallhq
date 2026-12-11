@@ -40,18 +40,18 @@ const profile = {
 		{ id: 2, kind: 'bullet', text: 'Ran the pager' },
 	],
 };
-function mount(j = job()) {
+function mount(j = job(), bare = false) {
 	const calls = mockRoutes({
 		'GET /api/profile': () => profile,
 		'PATCH /api/jobs/1': () => ({}),
 	});
 	const onSaved = vi.fn(async () => {});
-	render(<Requirements job={j} onSaved={onSaved} />);
+	render(<Requirements job={j} onSaved={onSaved} bare={bare} />);
 	return { calls, onSaved };
 }
 
 describe('Requirements', () => {
-	it('is one list, each line marked; opening one shows why', async () => {
+	it('is one list, each line marked, gaps first; opening one shows why', async () => {
 		mount();
 		const list = screen.getByRole('region', { name: 'Requirements' });
 		const must = within(list).getAllByRole('list')[0] as HTMLElement;
@@ -60,9 +60,10 @@ describe('Requirements', () => {
 				.getAllByRole('listitem')
 				.map((li) => li.textContent),
 		).toEqual([
+			// Partly met before met; an unmarked line keeps its place among the rest.
+			expect.stringMatching(/^◐Partly: On-call›/),
 			expect.stringMatching(/^✓Met: TypeScript›/),
 			expect.stringMatching(/^Kafka/),
-			expect.stringMatching(/^◐Partly: On-call›/),
 		]);
 		// The note and each cited fact once, out of sight until it's opened.
 		const ts = within(must).getByText('TypeScript').closest('details') as HTMLDetailsElement;
@@ -81,8 +82,26 @@ describe('Requirements', () => {
 		expect(within(rust).getByText('No evidence in your profile')).toBeInTheDocument();
 	});
 
-	it('a line only the scoring found can be read, not removed; a new line asks for a rescore', () => {
+	it('reads as a list until Edit, which shows Remove and Add; Done hides them', async () => {
 		mount();
+		expect(screen.queryByRole('button', { name: /^Remove/ })).toBeNull();
+		expect(screen.queryByRole('textbox', { name: /^Add a/ })).toBeNull();
+		await userEvent.click(screen.getByRole('button', { name: 'Edit requirements' }));
+		expect(screen.getByRole('button', { name: 'Remove Kafka' })).toBeInTheDocument();
+		expect(screen.getByRole('textbox', { name: 'Add a must-have' })).toBeInTheDocument();
+		await userEvent.click(screen.getByRole('button', { name: 'Done editing requirements' }));
+		expect(screen.queryByRole('button', { name: 'Remove Kafka' })).toBeNull();
+	});
+
+	it('inside a card of its own, has no heading but is still named Requirements', () => {
+		mount(job(), true);
+		expect(screen.queryByRole('heading', { name: 'Requirements' })).toBeNull();
+		expect(screen.getByRole('region', { name: 'Requirements' })).toBeInTheDocument();
+	});
+
+	it('a line only the scoring found can be read, not removed; a new line asks for a rescore', async () => {
+		mount();
+		await userEvent.click(screen.getByRole('button', { name: 'Edit requirements' }));
 		const onCall = screen.getByText('On-call').closest('li') as HTMLElement;
 		expect(within(onCall).getByText('Found by the fit check in the description.')).toBeTruthy();
 		expect(within(onCall).queryByRole('button', { name: /^Remove/ })).toBeNull();
@@ -100,6 +119,7 @@ describe('Requirements', () => {
 
 	it('adds and removes lines, saving each straight away', async () => {
 		const { calls, onSaved } = mount();
+		await userEvent.click(screen.getByRole('button', { name: 'Edit requirements' }));
 		await userEvent.type(screen.getByRole('textbox', { name: 'Add a nice-to-have' }), 'Go{Enter}');
 		await waitFor(() =>
 			expect(calls).toContainEqual({
