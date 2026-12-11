@@ -1,4 +1,4 @@
-import { and, desc, eq, max } from 'drizzle-orm';
+import { and, desc, eq, inArray, max } from 'drizzle-orm';
 import { Hono } from 'hono';
 import { z } from 'zod';
 import {
@@ -8,6 +8,7 @@ import {
 	contactPatch,
 	type DolRow,
 	interactionInput,
+	interactionPatch,
 	jobContactBody,
 } from '../../shared/api.js';
 import { todayIn } from '../../shared/dates.js';
@@ -340,6 +341,57 @@ export function interactionsRoutes({ db, now }: Deps) {
 				.run();
 		});
 		return c.body(null, 204);
+	});
+
+	// Change who or which job an entry is about, keeping its id, date and text. One a DOL row was
+	// made from is refused: that row holds the employer and person it was logged with.
+	app.patch('/:id', async (c) => {
+		const id = idOf(c.req.param('id'));
+		const body = interactionPatch.safeParse(await c.req.json().catch(() => null));
+		if (!body.success) return c.json(badRequest, 400);
+		const row =
+			id === null ? undefined : db.select().from(interaction).where(eq(interaction.id, id)).get();
+		if (id === null || !row) return c.json(notFound, 404);
+		const contactId = body.data.contactId === undefined ? row.contactId : body.data.contactId;
+		const jobId = body.data.jobId === undefined ? row.jobId : body.data.jobId;
+		if (contactId === row.contactId && jobId === row.jobId) return c.json(row);
+		if (contactId === null && jobId === null) return c.json(badRequest, 400);
+		if (
+			(contactId !== null &&
+				!db.select({ id: contact.id }).from(contact).where(eq(contact.id, contactId)).get()) ||
+			(jobId !== null && !db.select({ id: job.id }).from(job).where(eq(job.id, jobId)).get())
+		)
+			return c.json(badRequest, 400);
+		const tied = db
+			.select({ id: dolActivity.id })
+			.from(dolActivity)
+			.where(
+				and(inArray(dolActivity.origin, ['interaction', 'email']), eq(dolActivity.originId, id)),
+			)
+			.get();
+		if (tied) return c.json({ error: 'dol_tied' }, 409);
+		const updated = db.transaction((tx) => {
+			tx.insert(auditLog)
+				.values({
+					at: clock(),
+					actor: 'user',
+					action: 'activity.edit',
+					detail: JSON.stringify({
+						interactionId: id,
+						from: { contactId: row.contactId, jobId: row.jobId },
+						to: { contactId, jobId },
+					}),
+				})
+				.run();
+			// The job's last activity is left alone: the entry happened when it did.
+			return tx
+				.update(interaction)
+				.set({ contactId, jobId })
+				.where(eq(interaction.id, id))
+				.returning()
+				.get();
+		});
+		return c.json(updated);
 	});
 
 	app.post('/', async (c) => {
