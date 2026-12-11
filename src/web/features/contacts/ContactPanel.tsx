@@ -18,11 +18,12 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Textarea } from '@/components/ui/textarea';
 import { api } from '@/lib/api';
 import { emailTypo } from '@/lib/email-typo';
-import type { ContactDetail } from '../../../shared/api';
+import type { ContactDetail, InteractionRow } from '../../../shared/api';
 import { CHANNEL_LABELS } from '../../../shared/api-values';
 import { ROLE_LABELS } from '../jobs/role-labels';
 import { PasteThreadDialog } from '../threads/ThreadFlow';
 import { DeleteContactDialog, MergeContactDialog } from './ContactActions';
+import { EditActivityDialog } from './EditActivityDialog';
 import { InteractionForm } from './InteractionForm';
 import { TaskList } from './TaskList';
 
@@ -44,6 +45,11 @@ const emailLines = (text: string) =>
 		.split(/[\n,]/)
 		.map((e) => e.trim())
 		.filter(Boolean);
+
+/** How an entry reads in the list: "Phone · inbound". */
+const entryTitle = (i: InteractionRow) =>
+	(i.channel ? CHANNEL_LABELS[i.channel] : capitalize(i.kind)) +
+	(i.direction ? ` · ${i.direction}` : '');
 
 const TABS = ['overview', 'activity', 'notes', 'tasks'] as const;
 type Tab = (typeof TABS)[number];
@@ -71,6 +77,7 @@ export function ContactPanel({
 	const [pasting, setPasting] = useState(false);
 	const [merging, setMerging] = useState(false);
 	const [deleting, setDeleting] = useState(false);
+	const [editing, setEditing] = useState<InteractionRow | null>(null);
 	// The open tab lives in ?tab=, so a reload comes back to it; the page clears it on close.
 	const [params, setParams] = useSearchParams();
 	const location = useLocation();
@@ -184,6 +191,15 @@ export function ContactPanel({
 								onClose();
 							}}
 						/>
+						<EditActivityDialog
+							entry={editing}
+							title={editing ? `${entryTitle(editing)}, ${shortDate(editing.date)}` : ''}
+							onOpenChange={(o) => !o && setEditing(null)}
+							onSaved={() => {
+								setEditing(null);
+								void changed();
+							}}
+						/>
 					</>
 				)}
 				<PasteThreadDialog
@@ -236,18 +252,35 @@ export function ContactPanel({
 								<p className="text-body text-muted-foreground">No activity yet.</p>
 							) : (
 								<ol className="grid gap-g13 border-t border-border pt-g13">
-									{contact.interactions.map((i) => (
-										<li key={i.id} className="grid min-w-0 gap-g3">
-											<span className="text-small text-muted-foreground">{shortDate(i.date)}</span>
-											<b className="text-body font-semibold">
-												{i.channel ? CHANNEL_LABELS[i.channel] : capitalize(i.kind)}
-												{i.direction && ` · ${i.direction}`}
-											</b>
-											<p className="text-body whitespace-pre-line [overflow-wrap:anywhere]">
-												{i.summary}
-											</p>
-										</li>
-									))}
+									{contact.interactions.map((i) => {
+										const forJob = contact.jobs.find((j) => j.id === i.jobId);
+										return (
+											<li key={i.id} className="grid min-w-0 gap-g3">
+												<span className="text-small text-muted-foreground">
+													{shortDate(i.date)}
+												</span>
+												<b className="text-body font-semibold">{entryTitle(i)}</b>
+												<p className="text-body whitespace-pre-line [overflow-wrap:anywhere]">
+													{i.summary}
+												</p>
+												{forJob && (
+													<p className="text-small text-muted-foreground">
+														For {forJob.title} · {forJob.company}
+													</p>
+												)}
+												<Button
+													type="button"
+													variant="ghost"
+													size="sm"
+													className="h-11 w-fit text-muted-foreground md:h-8"
+													aria-label={`Change person or job: ${entryTitle(i)}, ${shortDate(i.date)}`}
+													onClick={() => setEditing(i)}
+												>
+													Change person or job
+												</Button>
+											</li>
+										);
+									})}
 								</ol>
 							)}
 						</TabsContent>

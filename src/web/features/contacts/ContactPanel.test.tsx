@@ -383,3 +383,95 @@ describe('ContactPanel: saves respond and confirm', () => {
 		expect(screen.getByRole('status')).toHaveTextContent('Logged');
 	});
 });
+
+describe("ContactPanel: changing an activity entry's person or job", () => {
+	const call = {
+		id: 5,
+		contactId: 1,
+		jobId: null,
+		kind: 'call' as const,
+		channel: 'phone' as const,
+		direction: 'inbound' as const,
+		date: '2026-12-04',
+		summary: 'Intro call with Steven',
+		nextSteps: null,
+		createdAt: 1,
+	};
+	function mount(patch: () => unknown = () => ({})) {
+		let gets = 0;
+		const calls = mockRoutes({
+			'GET /api/contacts/1': () => {
+				gets += 1;
+				return detail({
+					interactions: [
+						call,
+						{ ...call, id: 6, jobId: 21, date: '2026-12-10', summary: 'Thanks' },
+					],
+					jobs: [{ id: 21, title: 'SWE', company: 'Anthropic', role: 'recruiter' }],
+				});
+			},
+			'GET /api/contacts': () => ({
+				contacts: [
+					{ id: 1, name: 'Sam Lee', company: 'Acme' },
+					{ id: 2, name: 'Steven Henry', company: 'Massive' },
+				],
+			}),
+			'GET /api/jobs': () => ({ jobs: [{ id: 21, title: 'SWE', company: { name: 'Anthropic' } }] }),
+			'PATCH /api/interactions/5': patch,
+		});
+		render(
+			<MemoryRouter initialEntries={['/?tab=activity']}>
+				<ContactPanel
+					contactId={1}
+					timeZone="America/New_York"
+					onClose={() => {}}
+					onChanged={() => {}}
+				/>
+			</MemoryRouter>,
+		);
+		return { calls, gets: () => gets };
+	}
+
+	it("shows each entry's job, and saves a new person and job in place", async () => {
+		const { calls, gets } = mount();
+		expect(await screen.findByText('For SWE · Anthropic')).toBeInTheDocument();
+		await userEvent.click(
+			screen.getByRole('button', { name: /^Change person or job: Phone call · inbound, Dec 4/ }),
+		);
+		const dialog = await screen.findByRole('dialog', { name: /Change person or job/ });
+		const person = await within(dialog).findByLabelText('Person');
+		expect(person).toHaveValue('1');
+		expect(within(dialog).getByLabelText('Job')).toHaveValue('');
+		await userEvent.selectOptions(person, 'Steven Henry · Massive');
+		await userEvent.selectOptions(within(dialog).getByLabelText('Job'), 'SWE · Anthropic');
+		await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+		await waitFor(() =>
+			expect(calls).toContainEqual({
+				method: 'PATCH',
+				url: '/api/interactions/5',
+				body: { contactId: 2, jobId: 21 },
+			}),
+		);
+		await waitFor(() => expect(screen.queryByRole('dialog', { name: /Change person/ })).toBeNull());
+		expect(gets()).toBe(2);
+	});
+
+	it('says why when the entry is tied to DOL, and needs a person or a job', async () => {
+		const { calls } = mount(() => json(409, { error: 'dol_tied' }));
+		await userEvent.click(
+			await screen.findByRole('button', {
+				name: /^Change person or job: Phone call · inbound, Dec 4/,
+			}),
+		);
+		const dialog = await screen.findByRole('dialog', { name: /Change person or job/ });
+		await userEvent.selectOptions(await within(dialog).findByLabelText('Person'), 'No person');
+		await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+		expect(within(dialog).getByRole('alert')).toHaveTextContent('Pick a person or a job');
+		expect(calls.some((c) => c.method === 'PATCH')).toBe(false);
+		await userEvent.selectOptions(within(dialog).getByLabelText('Job'), 'SWE · Anthropic');
+		await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+		expect(await within(dialog).findByRole('alert')).toHaveTextContent(
+			'This is tied to a DOL entry',
+		);
+	});
+});

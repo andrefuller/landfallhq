@@ -454,6 +454,14 @@ export const interactionInput = z
 	})
 	.strict();
 
+/** Move an activity entry to another person or job; null clears that link (one must stay). */
+export const interactionPatch = z
+	.object({
+		contactId: z.number().int().positive().nullable().optional(),
+		jobId: z.number().int().positive().nullable().optional(),
+	})
+	.strict();
+
 export const taskInput = z
 	.object({
 		title: z.string().trim().min(1).max(500),
