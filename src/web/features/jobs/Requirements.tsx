@@ -44,9 +44,11 @@ function Why({ row, facts }: { row: RequirementRow; facts: Map<number, string> }
 					{s.note && <p>{s.note}</p>}
 					{s.result !== 'missing' && cited.length > 0 && (
 						<ul className="grid list-disc gap-g3 pl-g21">
+							{/* The clamp is on the text, not the item: a line-clamp's -webkit-box display
+							    would replace list-item and drop the bullet. */}
 							{cited.map((t) => (
-								<li key={t} className="line-clamp-3">
-									{t}
+								<li key={t}>
+									<span className="line-clamp-3">{t}</span>
 								</li>
 							))}
 						</ul>

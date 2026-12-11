@@ -7,6 +7,7 @@ import {
 	useCallback,
 	useEffect,
 	useId,
+	useLayoutEffect,
 	useRef,
 	useState,
 } from 'react';
@@ -634,8 +635,6 @@ function pay({ salaryMin: min, salaryMax: max }: JobDetail): string | null {
 }
 const isUrl = (s: string) => /^https?:\/\//i.test(s);
 const linkCls = 'inline-flex min-h-11 items-center text-primary underline md:min-h-0';
-/** Longer than this, the description shows its first lines and a Show more. */
-const LONG_DESCRIPTION = 400;
 
 /**
  * The job at a glance: pay, work mode, where to apply and the post, then the description. The
@@ -654,6 +653,22 @@ function JobDetails({
 	const [editing, setEditing] = useState(false);
 	const [saved, setSaved] = useState(false);
 	const [more, setMore] = useState(false);
+	const description = job.description?.trim() ?? '';
+	// Measured while clamped to 5 lines (and again when the column's width changes): is any of the
+	// description hidden? Show more is offered only then.
+	const textRef = useRef<HTMLParagraphElement>(null);
+	const [clipped, setClipped] = useState(false);
+	// biome-ignore lint/correctness/useExhaustiveDependencies: description and editing change what is measured.
+	useLayoutEffect(() => {
+		const el = textRef.current;
+		if (!el || more) return;
+		const measure = () => setClipped(el.scrollHeight > el.clientHeight + 1);
+		measure();
+		if (typeof ResizeObserver === 'undefined') return;
+		const ro = new ResizeObserver(measure);
+		ro.observe(el);
+		return () => ro.disconnect();
+	}, [description, more, editing]);
 	if (editing)
 		return (
 			<OverviewForm
@@ -668,8 +683,6 @@ function JobDetails({
 		);
 	const facts = [pay(job), job.workMode && WORK_MODE[job.workMode]].filter(Boolean) as string[];
 	const apply = job.applyTarget?.trim();
-	const description = job.description?.trim() ?? '';
-	const long = description.length > LONG_DESCRIPTION;
 	return (
 		<section aria-label="Job details" className="grid gap-g13">
 			<div className="flex flex-wrap items-center gap-x-g13 gap-y-g5 text-body">
@@ -711,14 +724,15 @@ function JobDetails({
 			{description ? (
 				<div className="grid gap-g5">
 					<p
+						ref={textRef}
 						className={cn(
 							'text-body whitespace-pre-line [overflow-wrap:anywhere]',
-							long && !more && 'line-clamp-5',
+							!more && 'line-clamp-5',
 						)}
 					>
 						{description}
 					</p>
-					{long && (
+					{(clipped || more) && (
 						<button
 							type="button"
 							aria-expanded={more}
