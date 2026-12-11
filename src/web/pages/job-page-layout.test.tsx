@@ -137,7 +137,7 @@ async function openJob(tab: string) {
 	const panel = screen.getByRole('tabpanel');
 	// Each tab's rows: something it holds, drawn.
 	const row = {
-		Overview: 'Save',
+		Overview: 'Edit details',
 		People: 'Pat Lee',
 		Activity: 'Called Pat',
 		Interviews: 'Round 1',
@@ -161,11 +161,16 @@ describe('the job page', () => {
 		expect(small).toEqual([]);
 	});
 
-	it('lists four things to do next: Tailor, two ways in from a message, and Delete', async () => {
+	it('beside your notes, lists four things to do next: Tailor, two ways in from a message, and Delete', async () => {
 		const { article } = await openJob('Overview');
 		const actions = within(article).getByRole('complementary', { name: 'Actions' });
-		expect(controlCount(actions)).toBeLessThanOrEqual(4);
-		expect(interactive(actions).map((el) => el.textContent?.trim())).toEqual([
+		// The right-hand column is about you and this application: your notes are kept there too.
+		const notes = within(actions).getByRole('region', { name: 'Notes & prep' });
+		expect(within(notes).getByRole('textbox', { name: 'Notes' })).toBeInTheDocument();
+		const next = interactive(actions).filter((el) => !notes.contains(el));
+		expect(next).toHaveLength(controlCount(actions) - interactive(notes).length);
+		expect(next.length).toBeLessThanOrEqual(4);
+		expect(next.map((el) => el.textContent?.trim())).toEqual([
 			'Tailor',
 			'Update from text or PDF',
 			'Paste a thread',
