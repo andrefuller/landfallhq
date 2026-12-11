@@ -4,7 +4,7 @@
 
 The pipeline is the list of every job you track, grouped by status. Each job opens as its own page. On the left are the job's emails waiting for your OK (**From your email**), above its tabs: Job, People, Activity, Interviews and Tasks. On the right is what to do next: status, the fit, your notes, **Tailor**, and the **From a message** card with **Update from text or PDF** and **Paste a thread**. To log a call or email yourself, use the **Activity** tab. **← Pipeline** goes back to the list.
 
-On a screen narrower than 1280px, the status, pay and **Apply** sit under the job title, and the right-hand column becomes a **Summary** tab, first in the row: the fit, your notes, **Tailor**, and **More** (**Update from text or PDF**, **Paste a thread** and **Delete job**). Each section opens and closes from its heading; **Tailor**, **More** and the company start closed, with a line saying what's inside. The fit's **See all requirements** opens the **Job** tab.
+On a screen narrower than 1280px, the status, pay and **Apply** sit under the job title, and the right-hand column becomes a **Summary** tab, first in the row: the fit, your notes, **Tailor**, and **More** (the **From a message** buttons and **Delete job**). Each section opens and closes from its heading; **Tailor**, **More** and the company start closed, with a line saying what's inside. The fit's **See all requirements** opens the **Job** tab.
 
 On the **Job** tab, requirements list what's missing and what's partly met first. Press **Edit** to remove a line or add one; **Done** puts the list back.
 
