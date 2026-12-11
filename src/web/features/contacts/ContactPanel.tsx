@@ -18,11 +18,12 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Textarea } from '@/components/ui/textarea';
 import { api } from '@/lib/api';
 import { emailTypo } from '@/lib/email-typo';
-import type { ContactDetail } from '../../../shared/api';
+import type { ContactDetail, InteractionRow } from '../../../shared/api';
 import { CHANNEL_LABELS } from '../../../shared/api-values';
 import { ROLE_LABELS } from '../jobs/role-labels';
 import { PasteThreadDialog } from '../threads/ThreadFlow';
 import { DeleteContactDialog, MergeContactDialog } from './ContactActions';
+import { EditActivityDialog } from './EditActivityDialog';
 import { InteractionForm } from './InteractionForm';
 import { TaskList } from './TaskList';
 
@@ -35,6 +36,20 @@ const CONTACT_FIELDS = [
 	['linkedinUrl', 'LinkedIn'],
 	['bookingUrl', 'Booking link'],
 ] as const;
+
+// Rough on purpose (the server's check is the real one): it keeps zod out of the bundle.
+const looksLikeEmail = (s: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s);
+/** The addresses typed in Other emails: one per line (commas work too). */
+const emailLines = (text: string) =>
+	text
+		.split(/[\n,]/)
+		.map((e) => e.trim())
+		.filter(Boolean);
+
+/** How an entry reads in the list: "Phone · inbound". */
+const entryTitle = (i: InteractionRow) =>
+	(i.channel ? CHANNEL_LABELS[i.channel] : capitalize(i.kind)) +
+	(i.direction ? ` · ${i.direction}` : '');
 
 const TABS = ['overview', 'activity', 'notes', 'tasks'] as const;
 type Tab = (typeof TABS)[number];
@@ -62,6 +77,7 @@ export function ContactPanel({
 	const [pasting, setPasting] = useState(false);
 	const [merging, setMerging] = useState(false);
 	const [deleting, setDeleting] = useState(false);
+	const [editing, setEditing] = useState<InteractionRow | null>(null);
 	// The open tab lives in ?tab=, so a reload comes back to it; the page clears it on close.
 	const [params, setParams] = useSearchParams();
 	const location = useLocation();
@@ -102,7 +118,7 @@ export function ContactPanel({
 		onChanged();
 	}, [load, onChanged]);
 
-	async function patch(body: Record<string, string>): Promise<SaveState> {
+	async function patch(body: Record<string, unknown>): Promise<SaveState> {
 		try {
 			await api.send('PATCH', `/api/contacts/${contactId}`, body);
 			await changed();
@@ -175,6 +191,15 @@ export function ContactPanel({
 								onClose();
 							}}
 						/>
+						<EditActivityDialog
+							entry={editing}
+							title={editing ? `${entryTitle(editing)}, ${shortDate(editing.date)}` : ''}
+							onOpenChange={(o) => !o && setEditing(null)}
+							onSaved={() => {
+								setEditing(null);
+								void changed();
+							}}
+						/>
 					</>
 				)}
 				<PasteThreadDialog
@@ -227,18 +252,35 @@ export function ContactPanel({
 								<p className="text-body text-muted-foreground">No activity yet.</p>
 							) : (
 								<ol className="grid gap-g13 border-t border-border pt-g13">
-									{contact.interactions.map((i) => (
-										<li key={i.id} className="grid min-w-0 gap-g3">
-											<span className="text-small text-muted-foreground">{shortDate(i.date)}</span>
-											<b className="text-body font-semibold">
-												{i.channel ? CHANNEL_LABELS[i.channel] : capitalize(i.kind)}
-												{i.direction && ` · ${i.direction}`}
-											</b>
-											<p className="text-body whitespace-pre-line [overflow-wrap:anywhere]">
-												{i.summary}
-											</p>
-										</li>
-									))}
+									{contact.interactions.map((i) => {
+										const forJob = contact.jobs.find((j) => j.id === i.jobId);
+										return (
+											<li key={i.id} className="grid min-w-0 gap-g3">
+												<span className="text-small text-muted-foreground">
+													{shortDate(i.date)}
+												</span>
+												<b className="text-body font-semibold">{entryTitle(i)}</b>
+												<p className="text-body whitespace-pre-line [overflow-wrap:anywhere]">
+													{i.summary}
+												</p>
+												{forJob && (
+													<p className="text-small text-muted-foreground">
+														For {forJob.title} · {forJob.company}
+													</p>
+												)}
+												<Button
+													type="button"
+													variant="ghost"
+													size="sm"
+													className="h-11 w-fit text-muted-foreground md:h-8"
+													aria-label={`Change person or job: ${entryTitle(i)}, ${shortDate(i.date)}`}
+													onClick={() => setEditing(i)}
+												>
+													Change person or job
+												</Button>
+											</li>
+										);
+									})}
 								</ol>
 							)}
 						</TabsContent>
@@ -271,20 +313,28 @@ function Overview({
 	save,
 }: {
 	contact: ContactDetail;
-	save: (body: Record<string, string>) => Promise<SaveState>;
+	save: (body: Record<string, unknown>) => Promise<SaveState>;
 }) {
 	const [state, setState] = useState<SaveState>('idle');
 	const [email, setEmail] = useState(contact.email ?? '');
 	const typo = emailTypo(email);
+	const [others, setOthers] = useState(contact.otherEmails.join('\n'));
+	// Shown once Save is pressed, until the box is changed.
+	const [notEmails, setNotEmails] = useState<string[]>([]);
 
 	async function submit(e: React.FormEvent<HTMLFormElement>) {
 		e.preventDefault();
 		const f = new FormData(e.currentTarget);
-		const body: Record<string, string> = {};
+		const body: Record<string, unknown> = {};
 		for (const [key] of CONTACT_FIELDS) {
 			const v = String(f.get(key) ?? '').trim();
 			if (v !== (contact[key] ?? '')) body[key] = v;
 		}
+		const lines = emailLines(others);
+		const bad = lines.filter((l) => !looksLikeEmail(l));
+		setNotEmails(bad);
+		if (bad.length > 0) return;
+		if (lines.join('\n') !== contact.otherEmails.join('\n')) body.otherEmails = lines;
 		if (Object.keys(body).length === 0) return setState('saved');
 		setState('saving');
 		setState(await save(body));
@@ -317,6 +367,30 @@ function Overview({
 									Did you mean {typo}?
 								</button>
 							)}
+							<div className="grid gap-g8 pt-g8">
+								<Label htmlFor="cp-other-emails">Other emails</Label>
+								<Textarea
+									id="cp-other-emails"
+									name="otherEmails"
+									rows={2}
+									value={others}
+									onChange={(e) => {
+										setOthers(e.target.value);
+										setNotEmails([]);
+									}}
+									aria-describedby="cp-other-emails-hint"
+									aria-invalid={notEmails.length > 0 || undefined}
+								/>
+								{notEmails.length > 0 ? (
+									<p id="cp-other-emails-hint" role="alert" className="text-body text-destructive">
+										Not an email address: {notEmails.join(', ')}
+									</p>
+								) : (
+									<p id="cp-other-emails-hint" className="text-small text-muted-foreground">
+										One per line. Mail from any of them is matched to this person.
+									</p>
+								)}
+							</div>
 						</div>
 					) : (
 						<Field
