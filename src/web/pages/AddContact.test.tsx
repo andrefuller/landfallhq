@@ -80,6 +80,7 @@ describe('Add contact responds and confirms', () => {
 			title: null,
 			company: null,
 			email: null,
+			otherEmails: [],
 			logoUrl: null,
 			lastInteractionDate: null,
 			jobs: [],

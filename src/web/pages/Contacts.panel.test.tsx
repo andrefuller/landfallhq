@@ -13,6 +13,7 @@ const person = (id: number, name: string): ContactListItem => ({
 	title: 'Recruiter',
 	company: 'Acme',
 	email: null,
+	otherEmails: [],
 	phone: null,
 	linkedinUrl: null,
 	bookingUrl: null,

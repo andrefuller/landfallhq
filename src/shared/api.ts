@@ -404,6 +404,8 @@ export const contactInput = z
 		company: optStr(200),
 		// Empty clears it; anything else must look like an email (pat.acme.com is refused).
 		email: z.string().trim().max(320).pipe(z.literal('').or(z.email())).optional(),
+		/** More addresses for the same person, matched like `email`. */
+		otherEmails: z.array(z.string().trim().max(320).pipe(z.email())).max(20).optional(),
 		phone: optStr(100),
 		linkedinUrl: optStr(2000),
 		bookingUrl: optStr(2000),
@@ -449,6 +451,14 @@ export const interactionInput = z
 		nextSteps: z.string().trim().max(5000).optional(),
 		countsForDol: z.boolean(),
 		result: z.string().max(500).optional(),
+	})
+	.strict();
+
+/** Move an activity entry to another person or job; null clears that link (one must stay). */
+export const interactionPatch = z
+	.object({
+		contactId: z.number().int().positive().nullable().optional(),
+		jobId: z.number().int().positive().nullable().optional(),
 	})
 	.strict();
 
@@ -659,6 +669,8 @@ export type ContactRow = {
 	title: string | null;
 	company: string | null;
 	email: string | null;
+	/** More addresses for the same person, matched like `email`. */
+	otherEmails: string[];
 	phone: string | null;
 	linkedinUrl: string | null;
 	bookingUrl: string | null;
