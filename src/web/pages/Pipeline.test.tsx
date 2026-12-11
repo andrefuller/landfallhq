@@ -596,7 +596,9 @@ describe('Pipeline links', () => {
 		mockApi([job(1, 'Other Job', applied)], undefined, undefined, [job(7, 'Linked Job', applied)]);
 		mount('/pipeline?job=7');
 		const panel = await screen.findByRole('article', { name: 'Linked Job' });
-		expect(within(panel).getByLabelText('Title')).toHaveValue('Linked Job');
+		expect(
+			within(panel).getByRole('heading', { level: 1, name: 'Linked Job' }),
+		).toBeInTheDocument();
 		// Its status control waits for the refetched list.
 		expect(
 			await screen.findByRole('button', { name: 'Change status for Linked Job' }),
@@ -1206,7 +1208,9 @@ describe('Pipeline filters', () => {
 		mockApi([job(1, 'Applied Job', applied), job(2, 'Rejected Job', rejected)]);
 		mount('/pipeline?job=2');
 		const panel = await screen.findByRole('article', { name: 'Rejected Job' });
-		expect(within(panel).getByLabelText('Title')).toHaveValue('Rejected Job');
+		expect(
+			within(panel).getByRole('heading', { level: 1, name: 'Rejected Job' }),
+		).toBeInTheDocument();
 		// Back on the list, closed jobs are still hidden.
 		await userEvent.click(within(panel).getByRole('button', { name: '← Pipeline' }));
 		expect(await screen.findByRole('switch', { name: /^Show closed/ })).not.toBeChecked();
