@@ -800,25 +800,40 @@ function JobDetails({
 				}}
 			/>
 		);
+	const edit = (
+		<div className="ml-auto flex items-center gap-g8">
+			<SaveNote state={saved ? 'saved' : 'idle'} />
+			<Button
+				type="button"
+				variant="outline"
+				className={btn}
+				onClick={() => {
+					setSaved(false);
+					setEditing(true);
+				}}
+			>
+				Edit details
+			</Button>
+		</div>
+	);
+	const toggle = (clipped || more) && (
+		<button
+			type="button"
+			aria-expanded={more}
+			className="min-h-11 w-fit text-body text-primary underline md:min-h-0"
+			onClick={() => setMore((m) => !m)}
+		>
+			{more ? 'Show less' : 'Show more'}
+		</button>
+	);
 	return (
 		<section aria-label="Job details" className="grid gap-g13">
-			<div className="flex flex-wrap items-center gap-x-g13 gap-y-g5 text-body">
-				{facts && <JobFacts job={job} />}
-				<div className="ml-auto flex items-center gap-g8">
-					<SaveNote state={saved ? 'saved' : 'idle'} />
-					<Button
-						type="button"
-						variant="outline"
-						className={btn}
-						onClick={() => {
-							setSaved(false);
-							setEditing(true);
-						}}
-					>
-						Edit details
-					</Button>
+			{facts && (
+				<div className="flex flex-wrap items-center gap-x-g13 gap-y-g5 text-body">
+					<JobFacts job={job} />
+					{edit}
 				</div>
-			</div>
+			)}
 			{description ? (
 				<div className="grid gap-g5">
 					<p
@@ -830,19 +845,21 @@ function JobDetails({
 					>
 						{description}
 					</p>
-					{(clipped || more) && (
-						<button
-							type="button"
-							aria-expanded={more}
-							className="min-h-11 w-fit text-body text-primary underline md:min-h-0"
-							onClick={() => setMore((m) => !m)}
-						>
-							{more ? 'Show less' : 'Show more'}
-						</button>
+					{/* Without the facts row above, Edit details shares the line under the text with Show more. */}
+					{facts ? (
+						toggle
+					) : (
+						<div className="flex flex-wrap items-center gap-x-g13 gap-y-g5">
+							{toggle}
+							{edit}
+						</div>
 					)}
 				</div>
 			) : (
-				<p className="text-body text-muted-foreground">No description yet.</p>
+				<>
+					<p className="text-body text-muted-foreground">No description yet.</p>
+					{!facts && <div className="flex">{edit}</div>}
+				</>
 			)}
 		</section>
 	);

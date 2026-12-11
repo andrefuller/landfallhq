@@ -354,6 +354,45 @@ describe('JobPanel', () => {
 		}
 	});
 
+	it('stacked, Edit details sits under the description, on the line with Show more', async () => {
+		const tall = vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockReturnValue(200);
+		const box = vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(100);
+		try {
+			setup({
+				'GET /api/jobs/1': () => ({ ...detail(), description: 'Build the platform.' }),
+			});
+			await openTab('Job');
+			const details = await screen.findByRole('region', { name: 'Job details' });
+			const text = within(details).getByText('Build the platform.');
+			const edit = within(details).getByRole('button', { name: 'Edit details' });
+			const more = within(details).getByRole('button', { name: 'Show more' });
+			expect(text.compareDocumentPosition(edit) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+			expect(edit.closest('div')?.parentElement).toBe(more.parentElement);
+		} finally {
+			tall.mockRestore();
+			box.mockRestore();
+		}
+	});
+
+	it('stacked, with no description, Edit details follows "No description yet."', async () => {
+		setup({ 'GET /api/jobs/1': () => ({ ...detail(), description: null }) });
+		await openTab('Job');
+		const details = await screen.findByRole('region', { name: 'Job details' });
+		const none = within(details).getByText('No description yet.');
+		const edit = within(details).getByRole('button', { name: 'Edit details' });
+		expect(none.compareDocumentPosition(edit) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+	});
+
+	it('split, Edit details stays on the facts line above the description', async () => {
+		await wide(async () => {
+			setup({ 'GET /api/jobs/1': () => ({ ...detail(), description: 'Build the platform.' }) });
+			const details = await screen.findByRole('region', { name: 'Job details' });
+			const text = within(details).getByText('Build the platform.');
+			const edit = within(details).getByRole('button', { name: 'Edit details' });
+			expect(text.compareDocumentPosition(edit) & Node.DOCUMENT_POSITION_PRECEDING).toBeTruthy();
+		});
+	});
+
 	it('a short description is never clipped, and has no Show more', async () => {
 		const tall = vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockReturnValue(40);
 		const box = vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(40);
