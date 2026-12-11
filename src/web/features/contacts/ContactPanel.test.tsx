@@ -13,6 +13,7 @@ const detail = (extra: Partial<ContactDetail> = {}): ContactDetail => ({
 	title: 'Recruiter',
 	company: 'Acme',
 	email: null,
+	otherEmails: [],
 	phone: null,
 	linkedinUrl: null,
 	bookingUrl: null,
@@ -274,6 +275,35 @@ describe('ContactPanel: real-user fixes', () => {
 				body: { email: 'sam@gmail.com' },
 			}),
 		);
+	});
+
+	it('Other emails saves one address per line', async () => {
+		const calls = mountAt('/', () =>
+			detail({ email: 'dan@new.test', otherEmails: ['dan@old.test'] }),
+		);
+		const box = await screen.findByLabelText('Other emails');
+		expect(box).toHaveValue('dan@old.test');
+		await userEvent.type(box, '{Enter} dan@third.test {Enter}');
+		await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+		await waitFor(() =>
+			expect(calls).toContainEqual({
+				method: 'PATCH',
+				url: '/api/contacts/1',
+				body: { otherEmails: ['dan@old.test', 'dan@third.test'] },
+			}),
+		);
+	});
+
+	it('Other emails names a line that is not an address and does not save', async () => {
+		const calls = mountAt('/', () => detail());
+		const box = await screen.findByLabelText('Other emails');
+		await userEvent.type(box, 'dan@old.test{Enter}dan@');
+		await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+		expect(await screen.findByRole('alert')).toHaveTextContent('Not an email address: dan@');
+		expect(box).toHaveAttribute('aria-invalid', 'true');
+		expect(calls.some((c) => c.method === 'PATCH')).toBe(false);
+		await userEvent.type(box, 'x.test');
+		expect(screen.queryByRole('alert')).toBeNull();
 	});
 
 	it('a long link in Activity wraps instead of widening the list', async () => {

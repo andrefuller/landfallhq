@@ -36,6 +36,15 @@ const CONTACT_FIELDS = [
 	['bookingUrl', 'Booking link'],
 ] as const;
 
+// Rough on purpose (the server's check is the real one): it keeps zod out of the bundle.
+const looksLikeEmail = (s: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s);
+/** The addresses typed in Other emails: one per line (commas work too). */
+const emailLines = (text: string) =>
+	text
+		.split(/[\n,]/)
+		.map((e) => e.trim())
+		.filter(Boolean);
+
 const TABS = ['overview', 'activity', 'notes', 'tasks'] as const;
 type Tab = (typeof TABS)[number];
 
@@ -102,7 +111,7 @@ export function ContactPanel({
 		onChanged();
 	}, [load, onChanged]);
 
-	async function patch(body: Record<string, string>): Promise<SaveState> {
+	async function patch(body: Record<string, unknown>): Promise<SaveState> {
 		try {
 			await api.send('PATCH', `/api/contacts/${contactId}`, body);
 			await changed();
@@ -271,20 +280,28 @@ function Overview({
 	save,
 }: {
 	contact: ContactDetail;
-	save: (body: Record<string, string>) => Promise<SaveState>;
+	save: (body: Record<string, unknown>) => Promise<SaveState>;
 }) {
 	const [state, setState] = useState<SaveState>('idle');
 	const [email, setEmail] = useState(contact.email ?? '');
 	const typo = emailTypo(email);
+	const [others, setOthers] = useState(contact.otherEmails.join('\n'));
+	// Shown once Save is pressed, until the box is changed.
+	const [notEmails, setNotEmails] = useState<string[]>([]);
 
 	async function submit(e: React.FormEvent<HTMLFormElement>) {
 		e.preventDefault();
 		const f = new FormData(e.currentTarget);
-		const body: Record<string, string> = {};
+		const body: Record<string, unknown> = {};
 		for (const [key] of CONTACT_FIELDS) {
 			const v = String(f.get(key) ?? '').trim();
 			if (v !== (contact[key] ?? '')) body[key] = v;
 		}
+		const lines = emailLines(others);
+		const bad = lines.filter((l) => !looksLikeEmail(l));
+		setNotEmails(bad);
+		if (bad.length > 0) return;
+		if (lines.join('\n') !== contact.otherEmails.join('\n')) body.otherEmails = lines;
 		if (Object.keys(body).length === 0) return setState('saved');
 		setState('saving');
 		setState(await save(body));
@@ -317,6 +334,30 @@ function Overview({
 									Did you mean {typo}?
 								</button>
 							)}
+							<div className="grid gap-g8 pt-g8">
+								<Label htmlFor="cp-other-emails">Other emails</Label>
+								<Textarea
+									id="cp-other-emails"
+									name="otherEmails"
+									rows={2}
+									value={others}
+									onChange={(e) => {
+										setOthers(e.target.value);
+										setNotEmails([]);
+									}}
+									aria-describedby="cp-other-emails-hint"
+									aria-invalid={notEmails.length > 0 || undefined}
+								/>
+								{notEmails.length > 0 ? (
+									<p id="cp-other-emails-hint" role="alert" className="text-body text-destructive">
+										Not an email address: {notEmails.join(', ')}
+									</p>
+								) : (
+									<p id="cp-other-emails-hint" className="text-small text-muted-foreground">
+										One per line. Mail from any of them is matched to this person.
+									</p>
+								)}
+							</div>
 						</div>
 					) : (
 						<Field

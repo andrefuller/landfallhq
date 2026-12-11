@@ -65,6 +65,7 @@ const job: JobDetail = {
 			title: 'Recruiter',
 			company: 'Acme',
 			email: 'pat@acme.test',
+			otherEmails: [],
 			phone: null,
 			linkedinUrl: null,
 			bookingUrl: null,

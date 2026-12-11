@@ -56,6 +56,17 @@ const logoOfCompany = (db: Db, companyId: number | null) => {
 	return c ? logoUrl(c.id, c.logoStoredName, c.logoUpdatedAt) : null;
 };
 
+/** Other addresses without blanks, repeats (any case) or the main address. */
+const otherEmailsOf = (list: string[], main: string | null | undefined) => {
+	const seen = new Set([(main ?? '').trim().toLowerCase()]);
+	return list.filter((e) => {
+		const key = e.trim().toLowerCase();
+		if (!key || seen.has(key)) return false;
+		seen.add(key);
+		return true;
+	});
+};
+
 const newestFirst = [desc(interaction.date), desc(interaction.id)];
 
 export function contactsRoutes({ db }: Deps) {
@@ -128,6 +139,7 @@ export function contactsRoutes({ db }: Deps) {
 				company: d.company ?? null,
 				companyId: linkCompanyId(db, d.company),
 				email: d.email ?? null,
+				otherEmails: otherEmailsOf(d.otherEmails ?? [], d.email),
 				phone: d.phone ?? null,
 				linkedinUrl: d.linkedinUrl ?? null,
 				bookingUrl: d.bookingUrl ?? null,
@@ -172,10 +184,20 @@ export function contactsRoutes({ db }: Deps) {
 		if (id === null || !current) return c.json(notFound, 404);
 		if (Object.keys(body.data).length === 0)
 			return c.json({ ...current, logoUrl: logoOfCompany(db, current.companyId) });
-		const set =
-			'company' in body.data
-				? { ...body.data, companyId: linkCompanyId(db, body.data.company) }
-				: body.data;
+		const d = body.data;
+		const set = {
+			...d,
+			...('company' in d ? { companyId: linkCompanyId(db, d.company) } : {}),
+			// A new main address that was also an other one isn't kept twice.
+			...('email' in d || d.otherEmails
+				? {
+						otherEmails: otherEmailsOf(
+							d.otherEmails ?? current.otherEmails,
+							'email' in d ? d.email : current.email,
+						),
+					}
+				: {}),
+		};
 		const updated = db.update(contact).set(set).where(eq(contact.id, id)).returning().get();
 		return c.json({ ...updated, logoUrl: logoOfCompany(db, updated.companyId) });
 	});
