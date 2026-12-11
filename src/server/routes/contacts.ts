@@ -1,4 +1,4 @@
-import { and, desc, eq, max } from 'drizzle-orm';
+import { and, desc, eq, inArray, max } from 'drizzle-orm';
 import { Hono } from 'hono';
 import { z } from 'zod';
 import {
@@ -8,6 +8,7 @@ import {
 	contactPatch,
 	type DolRow,
 	interactionInput,
+	interactionPatch,
 	jobContactBody,
 } from '../../shared/api.js';
 import { todayIn } from '../../shared/dates.js';
@@ -54,6 +55,17 @@ const logoOfCompany = (db: Db, companyId: number | null) => {
 	if (companyId === null) return null;
 	const c = db.select().from(company).where(eq(company.id, companyId)).get();
 	return c ? logoUrl(c.id, c.logoStoredName, c.logoUpdatedAt) : null;
+};
+
+/** Other addresses without blanks, repeats (any case) or the main address. */
+const otherEmailsOf = (list: string[], main: string | null | undefined) => {
+	const seen = new Set([(main ?? '').trim().toLowerCase()]);
+	return list.filter((e) => {
+		const key = e.trim().toLowerCase();
+		if (!key || seen.has(key)) return false;
+		seen.add(key);
+		return true;
+	});
 };
 
 const newestFirst = [desc(interaction.date), desc(interaction.id)];
@@ -128,6 +140,7 @@ export function contactsRoutes({ db }: Deps) {
 				company: d.company ?? null,
 				companyId: linkCompanyId(db, d.company),
 				email: d.email ?? null,
+				otherEmails: otherEmailsOf(d.otherEmails ?? [], d.email),
 				phone: d.phone ?? null,
 				linkedinUrl: d.linkedinUrl ?? null,
 				bookingUrl: d.bookingUrl ?? null,
@@ -172,10 +185,20 @@ export function contactsRoutes({ db }: Deps) {
 		if (id === null || !current) return c.json(notFound, 404);
 		if (Object.keys(body.data).length === 0)
 			return c.json({ ...current, logoUrl: logoOfCompany(db, current.companyId) });
-		const set =
-			'company' in body.data
-				? { ...body.data, companyId: linkCompanyId(db, body.data.company) }
-				: body.data;
+		const d = body.data;
+		const set = {
+			...d,
+			...('company' in d ? { companyId: linkCompanyId(db, d.company) } : {}),
+			// A new main address that was also an other one isn't kept twice.
+			...('email' in d || d.otherEmails
+				? {
+						otherEmails: otherEmailsOf(
+							d.otherEmails ?? current.otherEmails,
+							'email' in d ? d.email : current.email,
+						),
+					}
+				: {}),
+		};
 		const updated = db.update(contact).set(set).where(eq(contact.id, id)).returning().get();
 		return c.json({ ...updated, logoUrl: logoOfCompany(db, updated.companyId) });
 	});
@@ -318,6 +341,57 @@ export function interactionsRoutes({ db, now }: Deps) {
 				.run();
 		});
 		return c.body(null, 204);
+	});
+
+	// Change who or which job an entry is about, keeping its id, date and text. One a DOL row was
+	// made from is refused: that row holds the employer and person it was logged with.
+	app.patch('/:id', async (c) => {
+		const id = idOf(c.req.param('id'));
+		const body = interactionPatch.safeParse(await c.req.json().catch(() => null));
+		if (!body.success) return c.json(badRequest, 400);
+		const row =
+			id === null ? undefined : db.select().from(interaction).where(eq(interaction.id, id)).get();
+		if (id === null || !row) return c.json(notFound, 404);
+		const contactId = body.data.contactId === undefined ? row.contactId : body.data.contactId;
+		const jobId = body.data.jobId === undefined ? row.jobId : body.data.jobId;
+		if (contactId === row.contactId && jobId === row.jobId) return c.json(row);
+		if (contactId === null && jobId === null) return c.json(badRequest, 400);
+		if (
+			(contactId !== null &&
+				!db.select({ id: contact.id }).from(contact).where(eq(contact.id, contactId)).get()) ||
+			(jobId !== null && !db.select({ id: job.id }).from(job).where(eq(job.id, jobId)).get())
+		)
+			return c.json(badRequest, 400);
+		const tied = db
+			.select({ id: dolActivity.id })
+			.from(dolActivity)
+			.where(
+				and(inArray(dolActivity.origin, ['interaction', 'email']), eq(dolActivity.originId, id)),
+			)
+			.get();
+		if (tied) return c.json({ error: 'dol_tied' }, 409);
+		const updated = db.transaction((tx) => {
+			tx.insert(auditLog)
+				.values({
+					at: clock(),
+					actor: 'user',
+					action: 'activity.edit',
+					detail: JSON.stringify({
+						interactionId: id,
+						from: { contactId: row.contactId, jobId: row.jobId },
+						to: { contactId, jobId },
+					}),
+				})
+				.run();
+			// The job's last activity is left alone: the entry happened when it did.
+			return tx
+				.update(interaction)
+				.set({ contactId, jobId })
+				.where(eq(interaction.id, id))
+				.returning()
+				.get();
+		});
+		return c.json(updated);
 	});
 
 	app.post('/', async (c) => {

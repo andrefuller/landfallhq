@@ -5,6 +5,7 @@ import { createApp } from './app.js';
 import { createLoginLimiter } from './auth/rate-limit.js';
 import { createUser } from './auth/users.js';
 import { loadConfig } from './config.js';
+import { contactByEmail } from './contacts/match.js';
 import {
 	auditLog,
 	company,
@@ -254,6 +255,70 @@ describe('deleting an activity entry', () => {
 		expect(await r.json()).toEqual({ error: 'dol_logged' });
 		expect(db.select().from(interaction).all()).toHaveLength(1);
 		expect(db.select().from(auditLog).where(eq(auditLog.action, 'activity.delete')).all()).toEqual(
+			[],
+		);
+	});
+});
+
+describe("changing an activity entry's person or job", () => {
+	async function made(extra: Record<string, unknown> = {}) {
+		const ctx = await setup();
+		const j = await ctx.mkJob();
+		const dan = await ctx.mkContact({ name: 'Dan', email: 'dan@example.com' });
+		const steven = await ctx.mkContact({ name: 'Steven', email: 'steven@example.com' });
+		const res = (await (
+			await ctx.send('POST', '/api/interactions', {
+				contactId: dan.id,
+				kind: 'call',
+				date: '2027-01-04',
+				summary: 'Intro call with Steven',
+				countsForDol: false,
+				...extra,
+			})
+		).json()) as Body;
+		const id = res.interaction.id;
+		const patch = (body: unknown) => ctx.send('PATCH', `/api/interactions/${id}`, body);
+		const row = () => ctx.db.select().from(interaction).where(eq(interaction.id, id)).get();
+		return { ...ctx, j, dan, steven, id, patch, row };
+	}
+
+	it("moves it in place: same entry, date and text; the job's last activity is left alone", async () => {
+		const { db, j, dan, steven, id, patch, row } = await made();
+		const before = row();
+		const lastActivity = db.select().from(job).where(eq(job.id, j.id)).get()?.lastActivityAt;
+		const r = await patch({ contactId: steven.id, jobId: j.id });
+		expect(r.status).toBe(200);
+		expect(row()).toEqual({ ...before, contactId: steven.id, jobId: j.id });
+		expect(db.select().from(job).where(eq(job.id, j.id)).get()?.lastActivityAt).toBe(lastActivity);
+		const log = db.select().from(auditLog).where(eq(auditLog.action, 'activity.edit')).all();
+		expect(log).toHaveLength(1);
+		expect(JSON.parse(log[0]?.detail ?? '{}')).toEqual({
+			interactionId: id,
+			from: { contactId: dan.id, jobId: null },
+			to: { contactId: steven.id, jobId: j.id },
+		});
+		// One field alone changes only that one; null clears it.
+		await patch({ jobId: null });
+		expect(row()).toMatchObject({ contactId: steven.id, jobId: null });
+	});
+
+	it('refuses to leave it with neither, or to point it at nothing', async () => {
+		const { send, dan, j, patch, row } = await made();
+		expect((await patch({ contactId: null })).status).toBe(400);
+		expect((await patch({ contactId: 999 })).status).toBe(400);
+		expect((await patch({ jobId: 999 })).status).toBe(400);
+		expect((await patch({ jobId: j.id, extra: 1 })).status).toBe(400);
+		expect(row()).toMatchObject({ contactId: dan.id, jobId: null });
+		expect((await send('PATCH', '/api/interactions/999', { jobId: j.id })).status).toBe(404);
+	});
+
+	it('refuses one a DOL row came from, and changes nothing', async () => {
+		const { db, j, dan, steven, patch, row } = await made({ countsForDol: true, jobId: undefined });
+		const r = await patch({ contactId: steven.id, jobId: j.id });
+		expect(r.status).toBe(409);
+		expect(await r.json()).toEqual({ error: 'dol_tied' });
+		expect(row()).toMatchObject({ contactId: dan.id, jobId: null });
+		expect(db.select().from(auditLog).where(eq(auditLog.action, 'activity.edit')).all()).toEqual(
 			[],
 		);
 	});
@@ -549,6 +614,41 @@ describe('contacts', () => {
 		expect(((await patched.json()) as Body).phone).toBe('555');
 		expect((await send('DELETE', `/api/jobs/${j.id}/contacts/${c.id}`)).status).toBe(204);
 		expect((await send('GET', '/api/contacts/999')).status).toBe(404);
+	});
+});
+
+describe('other emails', () => {
+	type Emails = { id: number; email: string | null; otherEmails: string[] };
+	it('are saved without repeats or the main address, and found like it', async () => {
+		const { db, send, post } = await setup();
+		const dan = await post<Emails>('/api/contacts', {
+			name: 'Dan',
+			email: 'dan@old.test',
+			otherEmails: [' Dan@New.test ', 'dan@new.test', 'DAN@old.test'],
+		});
+		expect(dan.otherEmails).toEqual(['Dan@New.test']);
+		expect(contactByEmail(db, 'dan@new.test')).toBe(dan.id);
+		const patch = async (body: unknown) =>
+			(await (await send('PATCH', `/api/contacts/${dan.id}`, body)).json()) as Emails;
+		expect(
+			(await patch({ email: 'dan@new.test', otherEmails: ['dan@old.test'] })).otherEmails,
+		).toEqual(['dan@old.test']);
+		// Making an other address the main one doesn't keep it twice.
+		expect(await patch({ email: 'dan@old.test' })).toMatchObject({
+			email: 'dan@old.test',
+			otherEmails: [],
+		});
+		expect((await patch({ otherEmails: [] })).otherEmails).toEqual([]);
+	});
+
+	it('refuses anything that is not an email address', async () => {
+		const { send, mkContact } = await setup();
+		const c = await mkContact();
+		const res = await send('PATCH', `/api/contacts/${c.id}`, { otherEmails: ['dan@'] });
+		expect(res.status).toBe(400);
+		expect(
+			(await send('POST', '/api/contacts', { name: 'X', otherEmails: ['x.test'] })).status,
+		).toBe(400);
 	});
 });
 
