@@ -5,6 +5,7 @@ import { createApp } from './app.js';
 import { createLoginLimiter } from './auth/rate-limit.js';
 import { createUser } from './auth/users.js';
 import { loadConfig } from './config.js';
+import { contactByEmail } from './contacts/match.js';
 import {
 	auditLog,
 	company,
@@ -549,6 +550,41 @@ describe('contacts', () => {
 		expect(((await patched.json()) as Body).phone).toBe('555');
 		expect((await send('DELETE', `/api/jobs/${j.id}/contacts/${c.id}`)).status).toBe(204);
 		expect((await send('GET', '/api/contacts/999')).status).toBe(404);
+	});
+});
+
+describe('other emails', () => {
+	type Emails = { id: number; email: string | null; otherEmails: string[] };
+	it('are saved without repeats or the main address, and found like it', async () => {
+		const { db, send, post } = await setup();
+		const dan = await post<Emails>('/api/contacts', {
+			name: 'Dan',
+			email: 'dan@old.test',
+			otherEmails: [' Dan@New.test ', 'dan@new.test', 'DAN@old.test'],
+		});
+		expect(dan.otherEmails).toEqual(['Dan@New.test']);
+		expect(contactByEmail(db, 'dan@new.test')).toBe(dan.id);
+		const patch = async (body: unknown) =>
+			(await (await send('PATCH', `/api/contacts/${dan.id}`, body)).json()) as Emails;
+		expect(
+			(await patch({ email: 'dan@new.test', otherEmails: ['dan@old.test'] })).otherEmails,
+		).toEqual(['dan@old.test']);
+		// Making an other address the main one doesn't keep it twice.
+		expect(await patch({ email: 'dan@old.test' })).toMatchObject({
+			email: 'dan@old.test',
+			otherEmails: [],
+		});
+		expect((await patch({ otherEmails: [] })).otherEmails).toEqual([]);
+	});
+
+	it('refuses anything that is not an email address', async () => {
+		const { send, mkContact } = await setup();
+		const c = await mkContact();
+		const res = await send('PATCH', `/api/contacts/${c.id}`, { otherEmails: ['dan@'] });
+		expect(res.status).toBe(400);
+		expect(
+			(await send('POST', '/api/contacts', { name: 'X', otherEmails: ['x.test'] })).status,
+		).toBe(400);
 	});
 });
 
