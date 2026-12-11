@@ -1,3 +1,4 @@
+import { cn } from 'cn';
 import { ClipboardPasteIcon, FileTextIcon, Trash2Icon, WandSparklesIcon } from 'lucide-react';
 import {
 	lazy,
@@ -39,15 +40,15 @@ import { InteractionForm } from '../contacts/InteractionForm';
 import { TaskList } from '../contacts/TaskList';
 import { FromEmailCard } from '../mail/FromEmailCard';
 import { AddOfferDialog } from '../offers/AddOfferDialog';
-import { ListEditor } from '../paste/JobDraftForm';
 import { PasteThreadDialog } from '../threads/ThreadFlow';
 import { Activity } from './ActivityTab';
 import { ApplicationCard } from './ApplicationCard';
 import { DeleteJobDialog } from './DeleteJobDialog';
-import { FitPanel } from './FitPanel';
+import { FitSummary } from './FitSummary';
 import { Interviews } from './InterviewsTab';
 import { People } from './PeopleTab';
 import { takePrefetchedCompany, takePrefetchedJob } from './prefetch';
+import { Requirements } from './Requirements';
 import { UpdateJobDialog } from './UpdateJobDialog';
 import { JOB_MORPH } from './useJobMorph';
 
@@ -198,9 +199,9 @@ export function JobPanel({
 		try {
 			const detail = await reading;
 			if (current.current !== jobId) return;
-			// The first draw waits for the company too: its card sits above Fit and the job's
-			// details, so arriving later it would push them all down. If it can't be read, the job
-			// still opens and the card reads it (and reports any failure) itself.
+			// The first draw waits for the company too, so its card is complete when the page first
+			// draws. If it can't be read, the job still opens and the card reads it (and reports any
+			// failure) itself.
 			if (companyFor.current !== jobId) {
 				const early = await earlyCompany?.catch(() => null);
 				const co =
@@ -297,6 +298,8 @@ export function JobPanel({
 						{statusControl}
 					</section>
 				)}
+				{/* Stacked, the right-hand column comes after the tabs: the fit stays near the top. */}
+				{job && !split && <FitSummary key={job.id} job={job} onScored={changed} />}
 			</header>
 			{job && (
 				<DeleteJobDialog
@@ -343,8 +346,8 @@ export function JobPanel({
 			/>
 			{error ? <LoadError what="this job" onRetry={() => void load()} /> : !job && <Loading />}
 			{job && (
-				// The golden split from 1280px: the job on the 61.8% side, what to do next on the
-				// 38.2% side. Narrower, the two stack, the job first.
+				// The golden split from 1280px: the job on the 61.8% side; you and your application on
+				// the 38.2% side (fit, status, notes, what to do next). Narrower, the two stack.
 				<div className="grid grid-cols-[minmax(0,1fr)] items-start gap-g34 xl:grid-cols-[minmax(0,1.618fr)_minmax(0,1fr)]">
 					{/* Company replies can carry several proposals each: they go above the tabs, wide. */}
 					<div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-g21">
@@ -375,20 +378,17 @@ export function JobPanel({
 								<TabsTrigger value="tasks">Tasks</TabsTrigger>
 							</TabsList>
 							<TabsContent value="overview" {...keep('overview')}>
-								<CompanyCard
-									key={job.company.id}
-									companyId={job.company.id}
-									initial={company?.id === job.company.id ? company : undefined}
-									onChanged={() => void changed()}
-								/>
-								<FitPanel key={job.id} job={job} onScored={() => void changed()} />
-								<Overview
-									job={job}
-									revision={updated}
-									onSaved={changed}
-									// The offer moment's follow-up has its own Add offer details meanwhile.
-									offerFollowUp={offerPlaying}
-								/>
+								{/* The job itself: its details, what it asks for, and the company. */}
+								<div className="grid gap-g34 pt-g13">
+									<JobDetails key={job.id} job={job} revision={updated} onSaved={changed} />
+									<Requirements key={`req-${job.id}`} job={job} onSaved={changed} />
+									<CompanyCard
+										key={job.company.id}
+										companyId={job.company.id}
+										initial={company?.id === job.company.id ? company : undefined}
+										onChanged={() => void changed()}
+									/>
+								</div>
 							</TabsContent>
 							<TabsContent value="people" {...keep('people')}>
 								<People job={job} onChange={changed} />
@@ -447,6 +447,13 @@ export function JobPanel({
 								</div>
 							</SectionCard>
 						)}
+						{split && <FitSummary key={job.id} job={job} onScored={changed} />}
+						{job.application && <ApplicationCard application={job.application} />}
+						{/* The offer moment's follow-up has its own Add offer details meanwhile. */}
+						{!offerPlaying && <OfferLine job={job} onSaved={changed} />}
+						<SectionCard title="Notes & prep">
+							<NotesForm key={job.id} job={job} onSaved={changed} />
+						</SectionCard>
 						<SectionCard title="Tailor">
 							<div className="grid gap-g13 px-g21 py-g13">
 								<p className="text-muted-foreground">
@@ -500,29 +507,6 @@ export function JobPanel({
 	);
 }
 
-function Overview({
-	job,
-	revision,
-	onSaved,
-	offerFollowUp,
-}: {
-	job: JobDetail;
-	/** Changes when the job was updated from elsewhere, so the form shows the saved values. */
-	revision: number;
-	onSaved: () => Promise<void>;
-	offerFollowUp: boolean;
-}) {
-	return (
-		<>
-			{job.application && <ApplicationCard application={job.application} />}
-			{!offerFollowUp && <OfferLine job={job} onSaved={onSaved} />}
-			<OverviewForm key={revision} job={job} onSaved={onSaved} />
-			<NotesForm key={job.id} job={job} onSaved={onSaved} />
-			<RequirementLists key={`lists-${job.id}`} job={job} onSaved={onSaved} />
-		</>
-	);
-}
-
 /** Links to the job's offer, or (in the Offer status, with none yet) starts one. */
 function OfferLine({ job, onSaved }: { job: JobDetail; onSaved: () => Promise<void> }) {
 	const [adding, setAdding] = useState(false);
@@ -557,61 +541,6 @@ function OfferLine({ job, onSaved }: { job: JobDetail; onSaved: () => Promise<vo
 				/>
 			)}
 		</>
-	);
-}
-
-/** Must-haves and nice-to-haves: each edit is saved straight away. */
-function RequirementLists({ job, onSaved }: { job: JobDetail; onSaved: () => Promise<void> }) {
-	const [error, setError] = useState(false);
-	// The lists as last edited here, so a second edit made before the first save lands builds on it.
-	const [lists, setLists] = useState({ mustHaves: job.mustHaves, niceToHaves: job.niceToHaves });
-	const pending = useRef(0);
-	const server = useRef(job);
-	server.current = job;
-	const fromServer = () =>
-		setLists({ mustHaves: server.current.mustHaves, niceToHaves: server.current.niceToHaves });
-	// Follow the server's lists once no save is in flight.
-	// biome-ignore lint/correctness/useExhaustiveDependencies: runs when the server's lists change
-	useEffect(() => {
-		if (pending.current === 0) fromServer();
-	}, [job.mustHaves, job.niceToHaves]);
-	async function save(key: 'mustHaves' | 'niceToHaves', items: string[]) {
-		setError(false);
-		setLists((l) => ({ ...l, [key]: items }));
-		pending.current += 1;
-		try {
-			try {
-				await api.send('PATCH', `/api/jobs/${job.id}`, { [key]: items });
-			} finally {
-				pending.current -= 1;
-			}
-			await onSaved();
-		} catch {
-			setError(true);
-			// Show what the server has, not the edit it refused.
-			if (pending.current === 0) fromServer();
-		}
-	}
-	return (
-		<div className="grid gap-g21 pt-g21">
-			<ListEditor
-				label="Must-haves"
-				noun="must-have"
-				items={lists.mustHaves}
-				onChange={(items) => save('mustHaves', items)}
-			/>
-			<ListEditor
-				label="Nice-to-haves"
-				noun="nice-to-have"
-				items={lists.niceToHaves}
-				onChange={(items) => save('niceToHaves', items)}
-			/>
-			{error && (
-				<span role="alert" className="text-body text-destructive">
-					Couldn't save the list.
-				</span>
-			)}
-		</div>
 	);
 }
 
@@ -669,9 +598,12 @@ function NotesForm({ job, onSaved }: { job: JobDetail; onSaved: () => Promise<vo
 				void save();
 			}}
 			onChange={() => setState('idle')}
-			className="grid gap-g8 border-t border-border pt-g21 mt-g21"
+			className="grid gap-g8 px-g21 py-g13"
 		>
-			<Label htmlFor="jp-notes">Notes</Label>
+			{/* The card's heading says Notes; the label names the field for screen readers. */}
+			<Label htmlFor="jp-notes" className="sr-only">
+				Notes
+			</Label>
 			<Textarea
 				id="jp-notes"
 				name="notes"
@@ -691,7 +623,129 @@ function NotesForm({ job, onSaved }: { job: JobDetail; onSaved: () => Promise<vo
 	);
 }
 
-function OverviewForm({ job, onSaved }: { job: JobDetail; onSaved: () => Promise<void> }) {
+const WORK_MODE = { remote: 'Remote', hybrid: 'Hybrid', onsite: 'On-site' } as const;
+const money = (n: number) => `$${n.toLocaleString('en-US')}`;
+/** "$215,200–$245,600", "From $150" or null. */
+function pay({ salaryMin: min, salaryMax: max }: JobDetail): string | null {
+	if (min !== null && max !== null) return min === max ? money(min) : `${money(min)}–${money(max)}`;
+	if (min !== null) return `From ${money(min)}`;
+	if (max !== null) return `Up to ${money(max)}`;
+	return null;
+}
+const isUrl = (s: string) => /^https?:\/\//i.test(s);
+const linkCls = 'inline-flex min-h-11 items-center text-primary underline md:min-h-0';
+/** Longer than this, the description shows its first lines and a Show more. */
+const LONG_DESCRIPTION = 400;
+
+/**
+ * The job at a glance: pay, work mode, where to apply and the post, then the description. The
+ * header already says the title, company and place. Edit details opens the form in its place.
+ */
+function JobDetails({
+	job,
+	revision,
+	onSaved,
+}: {
+	job: JobDetail;
+	/** Changes when the job was updated from elsewhere, so an open form shows the saved values. */
+	revision: number;
+	onSaved: () => Promise<void>;
+}) {
+	const [editing, setEditing] = useState(false);
+	const [saved, setSaved] = useState(false);
+	const [more, setMore] = useState(false);
+	if (editing)
+		return (
+			<OverviewForm
+				key={revision}
+				job={job}
+				onSaved={onSaved}
+				onClose={(didSave) => {
+					setEditing(false);
+					setSaved(didSave);
+				}}
+			/>
+		);
+	const facts = [pay(job), job.workMode && WORK_MODE[job.workMode]].filter(Boolean) as string[];
+	const apply = job.applyTarget?.trim();
+	const description = job.description?.trim() ?? '';
+	const long = description.length > LONG_DESCRIPTION;
+	return (
+		<section aria-label="Job details" className="grid gap-g13">
+			<div className="flex flex-wrap items-center gap-x-g13 gap-y-g5 text-body">
+				{facts.map((f) => (
+					<span key={f}>{f}</span>
+				))}
+				{apply &&
+					(isUrl(apply) ? (
+						<a href={apply} target="_blank" rel="noopener noreferrer" className={linkCls}>
+							Apply ↗
+						</a>
+					) : apply.includes('@') ? (
+						<a href={`mailto:${apply}`} className={linkCls}>
+							{`Apply: ${apply}`}
+						</a>
+					) : (
+						<span>{`Apply: ${apply}`}</span>
+					))}
+				{job.sourceUrl && (
+					<a href={job.sourceUrl} target="_blank" rel="noopener noreferrer" className={linkCls}>
+						Job post ↗
+					</a>
+				)}
+				<div className="ml-auto flex items-center gap-g8">
+					<SaveNote state={saved ? 'saved' : 'idle'} />
+					<Button
+						type="button"
+						variant="outline"
+						className={btn}
+						onClick={() => {
+							setSaved(false);
+							setEditing(true);
+						}}
+					>
+						Edit details
+					</Button>
+				</div>
+			</div>
+			{description ? (
+				<div className="grid gap-g5">
+					<p
+						className={cn(
+							'text-body whitespace-pre-line [overflow-wrap:anywhere]',
+							long && !more && 'line-clamp-5',
+						)}
+					>
+						{description}
+					</p>
+					{long && (
+						<button
+							type="button"
+							aria-expanded={more}
+							className="min-h-11 w-fit text-body text-primary underline md:min-h-0"
+							onClick={() => setMore((m) => !m)}
+						>
+							{more ? 'Show less' : 'Show more'}
+						</button>
+					)}
+				</div>
+			) : (
+				<p className="text-body text-muted-foreground">No description yet.</p>
+			)}
+		</section>
+	);
+}
+
+function OverviewForm({
+	job,
+	onSaved,
+	onClose,
+}: {
+	job: JobDetail;
+	onSaved: () => Promise<void>;
+	/** Back to the summary: true once a change was saved. */
+	onClose: (saved: boolean) => void;
+}) {
 	const [state, setState] = useState<SaveState>('idle');
 
 	async function submit(e: React.FormEvent<HTMLFormElement>) {
@@ -713,12 +767,12 @@ function OverviewForm({ job, onSaved }: { job: JobDetail; onSaved: () => Promise
 		if (text('sourceUrl')) put('sourceUrl', text('sourceUrl'), job.sourceUrl);
 		for (const k of ['salaryMin', 'salaryMax'] as const)
 			if (text(k)) put(k, Number(text(k)), job[k]);
-		if (Object.keys(patch).length === 0) return setState('saved');
+		if (Object.keys(patch).length === 0) return onClose(false);
 		setState('saving');
 		try {
 			await api.send('PATCH', `/api/jobs/${job.id}`, patch);
 			await onSaved();
-			setState('saved');
+			onClose(true);
 		} catch {
 			setState('error');
 		}
@@ -820,6 +874,15 @@ function OverviewForm({ job, onSaved }: { job: JobDetail; onSaved: () => Promise
 			</div>
 			<div className="flex items-center justify-end gap-g13">
 				<SaveNote state={state} failed="Couldn't save. Check links are full URLs." />
+				<Button
+					type="button"
+					variant="ghost"
+					className={btn}
+					disabled={state === 'saving'}
+					onClick={() => onClose(false)}
+				>
+					Cancel
+				</Button>
 				<Button type="submit" className={btn} disabled={state === 'saving'}>
 					{state === 'saving' ? 'Saving…' : 'Save'}
 				</Button>

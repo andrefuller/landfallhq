@@ -120,7 +120,7 @@ describe('JobPanel', () => {
 		expect(await screen.findByRole('dialog', { name: 'Update Staff Engineer' })).toBeTruthy();
 	});
 
-	it('after an update from text is saved, the Overview form shows the saved title', async () => {
+	it('after an update from text is saved, the page shows the saved title', async () => {
 		let saved = false;
 		setup({
 			'GET /api/jobs/1': () => (saved ? { ...detail(), title: 'Principal Engineer' } : detail()),
@@ -134,7 +134,7 @@ describe('JobPanel', () => {
 				return { ...detail(), title: 'Principal Engineer' };
 			},
 		});
-		expect(await screen.findByLabelText('Title')).toHaveValue('Staff Engineer');
+		expect(await screen.findByRole('heading', { level: 1, name: 'Staff Engineer' })).toBeTruthy();
 		const card = await screen.findByRole('region', { name: 'From a message' });
 		await userEvent.click(within(card).getByRole('button', { name: 'Update from text or PDF' }));
 		await userEvent.type(
@@ -143,7 +143,9 @@ describe('JobPanel', () => {
 		);
 		await userEvent.click(screen.getByRole('button', { name: 'Read it' }));
 		await userEvent.click(await screen.findByRole('button', { name: 'Save 1 change' }));
-		await waitFor(() => expect(screen.getByLabelText('Title')).toHaveValue('Principal Engineer'));
+		expect(
+			await screen.findByRole('heading', { level: 1, name: 'Principal Engineer' }),
+		).toBeTruthy();
 	});
 
 	it('stacked, the status sits under the title; split, it leads the Actions column', async () => {
@@ -161,6 +163,93 @@ describe('JobPanel', () => {
 		} finally {
 			window.matchMedia = real;
 		}
+	});
+
+	it('Overview is the job at a glance: pay, mode, links and the description, then Edit details', async () => {
+		const long = `Build the platform. ${'More detail. '.repeat(40)}`;
+		setup({
+			'GET /api/jobs/1': () => ({
+				...detail(),
+				salaryMin: 215200,
+				salaryMax: 245600,
+				applyTarget: 'https://acme.test/apply',
+				sourceUrl: 'https://acme.test/post',
+				description: long,
+			}),
+			'PATCH /api/jobs/1': () => ({}),
+		});
+		const details = await screen.findByRole('region', { name: 'Job details' });
+		expect(within(details).getByText('$215,200–$245,600')).toBeInTheDocument();
+		expect(within(details).getByText('Hybrid')).toBeInTheDocument();
+		expect(within(details).getByRole('link', { name: 'Apply ↗' })).toHaveAttribute(
+			'href',
+			'https://acme.test/apply',
+		);
+		expect(within(details).getByRole('link', { name: 'Job post ↗' })).toHaveAttribute(
+			'href',
+			'https://acme.test/post',
+		);
+		// A long description shows its first lines until Show more.
+		const text = within(details).getByText(/^Build the platform\./);
+		expect(text).toHaveClass('line-clamp-5');
+		await userEvent.click(within(details).getByRole('button', { name: 'Show more' }));
+		expect(text).not.toHaveClass('line-clamp-5');
+		// No form until Edit details; Cancel goes back, Save goes back and says Saved.
+		expect(screen.queryByLabelText('Title')).toBeNull();
+		await userEvent.click(within(details).getByRole('button', { name: 'Edit details' }));
+		await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+		expect(screen.queryByLabelText('Title')).toBeNull();
+		await userEvent.click(screen.getByRole('button', { name: 'Edit details' }));
+		await userEvent.type(screen.getByLabelText('Location'), ', remote');
+		await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+		expect(await screen.findByText('Saved')).toBeInTheDocument();
+		expect(screen.queryByLabelText('Title')).toBeNull();
+	});
+
+	it('splits the page: the job on the left, you and the application on the right', async () => {
+		const real = window.matchMedia;
+		window.matchMedia = (q: string) => ({ ...real(q), matches: q === '(min-width: 80rem)' });
+		try {
+			setup({
+				'GET /api/jobs/1': () => ({
+					...detail(),
+					mustHaves: ['TypeScript'],
+					fitScore: 100,
+					fitBreakdown: {
+						requirements: [
+							{
+								text: 'TypeScript',
+								kind: 'must',
+								result: 'met',
+								factIds: [],
+								note: '',
+								downgraded: false,
+							},
+						],
+					},
+				}),
+			});
+			const overview = await screen.findByRole('tabpanel', { name: 'Overview' });
+			const actions = screen.getByRole('complementary', { name: 'Actions' });
+			// Left: the job's details, its requirements (marked) and the company.
+			expect(within(overview).getByRole('region', { name: 'Job details' })).toBeInTheDocument();
+			const reqs = within(overview).getByRole('region', { name: 'Requirements' });
+			expect(within(reqs).getByText('Met:')).toBeInTheDocument();
+			// Right: the fit in brief, and your notes, which no longer sit among the job's details.
+			expect(within(actions).getByRole('region', { name: 'Fit 100' })).toBeInTheDocument();
+			expect(within(actions).getByRole('textbox', { name: 'Notes' })).toBeInTheDocument();
+			expect(within(overview).queryByRole('textbox', { name: 'Notes' })).toBeNull();
+			expect(within(overview).queryByRole('region', { name: /^Fit/ })).toBeNull();
+		} finally {
+			window.matchMedia = real;
+		}
+	});
+
+	it('stacked, the fit summary sits under the status, near the top', async () => {
+		setup();
+		const fit = await screen.findByRole('region', { name: 'Fit' });
+		expect(fit.closest('header')).not.toBeNull();
+		expect(screen.getAllByRole('region', { name: 'Fit' })).toHaveLength(1);
 	});
 
 	it('shows Offer details when the job has an offer', async () => {
@@ -250,7 +339,8 @@ describe('JobPanel', () => {
 				return {};
 			},
 		});
-		await userEvent.type(await screen.findByLabelText('Location'), ', remote');
+		await userEvent.click(await screen.findByRole('button', { name: 'Edit details' }));
+		await userEvent.type(screen.getByLabelText('Location'), ', remote');
 		await userEvent.click(screen.getByRole('button', { name: 'Save' }));
 		expect(screen.getByRole('button', { name: 'Saving…' })).toBeDisabled();
 		release();
@@ -818,7 +908,8 @@ describe('JobPanel', () => {
 				return {};
 			},
 		});
-		const title = await screen.findByLabelText('Title');
+		await userEvent.click(await screen.findByRole('button', { name: 'Edit details' }));
+		const title = screen.getByLabelText('Title');
 		await userEvent.clear(title);
 		await userEvent.type(title, 'Principal Engineer');
 		await userEvent.type(screen.getByLabelText('Notes'), 'Call back');
@@ -1889,7 +1980,8 @@ describe('JobPanel: real-user fixes', () => {
 
 	it('typed text survives a switch to another tab and back', async () => {
 		mountAt('/');
-		const title = await screen.findByLabelText('Title');
+		await userEvent.click(await screen.findByRole('button', { name: 'Edit details' }));
+		const title = screen.getByLabelText('Title');
 		await userEvent.type(title, ' II');
 		await openTab('Activity');
 		await userEvent.type(await screen.findByLabelText('Summary'), 'Called Sam');
