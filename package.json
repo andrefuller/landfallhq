@@ -26,13 +26,13 @@
 		"screenshots": "pnpm build && tsx scripts/screenshots.ts"
 	},
 	"dependencies": {
-		"@ai-sdk/anthropic": "^4.0.112",
-		"@ai-sdk/openai": "^4.0.126",
+		"@ai-sdk/anthropic": "^4.0.115",
+		"@ai-sdk/openai": "^4.0.130",
 		"@hono/node-server": "^2.1.11",
 		"@node-rs/argon2": "^2.2.2",
 		"@openrouter/ai-sdk-provider": "^3.1.0",
-		"ai": "^7.0.185",
-		"ai-sdk-ollama": "^4.6.4",
+		"ai": "^7.1.1",
+		"ai-sdk-ollama": "^4.7.0",
 		"better-sqlite3": "^13.2.0",
 		"drizzle-orm": "^0.45.4",
 		"fflate": "^0.8.3",
