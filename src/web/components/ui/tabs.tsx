@@ -25,10 +25,22 @@ function TabsList({ className, ...props }: React.ComponentProps<typeof TabsPrimi
 	);
 }
 
-function TabsTrigger({ className, ...props }: React.ComponentProps<typeof TabsPrimitive.Trigger>) {
+function TabsTrigger({
+	className,
+	onMouseDown,
+	...props
+}: React.ComponentProps<typeof TabsPrimitive.Trigger>) {
 	return (
 		<TabsPrimitive.Trigger
 			data-slot="tabs-trigger"
+			// Radix focuses the tab from script on mousedown, which Chrome shows as keyboard focus: the
+			// ring would appear on every click. Focusing it first without the ring makes Radix's call a
+			// no-op. Keyboard focus never comes through here, so it keeps its ring.
+			onMouseDown={(e) => {
+				onMouseDown?.(e);
+				if (e.button === 0 && !e.ctrlKey && !props.disabled)
+					e.currentTarget.focus({ focusVisible: false });
+			}}
 			className={cn(
 				'min-h-11 border-b-2 border-transparent px-g8 text-body font-medium whitespace-nowrap text-muted-foreground focus-visible:outline-2 focus-visible:outline-ring disabled:opacity-50 data-[state=active]:border-primary data-[state=active]:text-foreground md:min-h-9 md:px-g13',
 				className,
