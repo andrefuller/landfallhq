@@ -1,11 +1,11 @@
 name: Feature request
-description: Suggest something landfallhq should do.
+description: Suggest something LandfallHQ should do.
 labels: [enhancement]
 body:
   - type: markdown
     attributes:
       value: |
-        landfallhq is a single-user, self-hosted app, and its AI never sends mail or invents facts about you. Ideas that keep to that fit best. Issues are public, so leave out personal details.
+        LandfallHQ is a single-user, self-hosted app, and its AI never sends mail or invents facts about you. Ideas that keep to that fit best. Issues are public, so leave out personal details.
   - type: textarea
     id: problem
     attributes:

@@ -1,7 +1,7 @@
 {
 	"id": "/",
-	"name": "landfallhq",
-	"short_name": "landfallhq",
+	"name": "LandfallHQ",
+	"short_name": "LandfallHQ",
 	"start_url": "/",
 	"scope": "/",
 	"display": "standalone",

@@ -1,8 +1,8 @@
 [← Project README](../README.md)
 
-# landfallhq docs
+# LandfallHQ docs
 
-Guides for setting up landfallhq, using each part of the app, and working on the code.
+Guides for setting up LandfallHQ, using each part of the app, and working on the code.
 
 ## Set up
 

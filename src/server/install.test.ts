@@ -30,7 +30,7 @@ describe('installing the app', () => {
 			'<link rel="manifest" href="/manifest.webmanifest" />',
 			'<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />',
 			'<meta name="apple-mobile-web-app-capable" content="yes" />',
-			'<meta name="apple-mobile-web-app-title" content="landfallhq" />',
+			'<meta name="apple-mobile-web-app-title" content="LandfallHQ" />',
 			'viewport-fit=cover',
 		])
 			expect(html).toContain(tag);

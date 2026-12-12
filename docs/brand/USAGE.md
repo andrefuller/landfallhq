@@ -1,4 +1,4 @@
-# landfall HQ — logo usage (one page)
+# LandfallHQ — logo usage (one page)
 
 **The mark:** the Planted L. The pole and the ground form an L; a swallowtail flag flies from the pole. Landfall, claimed.
 Built on a 256 grid: stroke 32, flag 84 × 56, notch 28 at 45°, flag hung 16 below the pole top.
@@ -42,7 +42,7 @@ In both lockups, and in the app (header, sidebar, login), the mark becomes the f
 ## Don't
 - Don't recolour the L and flag apart from the pairs above, add gradients, shadows or outlines.
 - Don't separate the flag from the pole, rotate the mark, or swap the swallowtail for another flag.
-- Don't set "landfall HQ" in another font, or place the mark on busy photos without a solid tile.
+- Don't set "LandfallHQ" in another font, or place the mark on busy photos without a solid tile.
 - Don't round the iOS icon's corners yourself: iOS does it (the master is full bleed).
 
 ## Install in the app (public/icons)

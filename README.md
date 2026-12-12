@@ -1,7 +1,7 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/brand/lockup-horizontal-dark.svg">
-    <img src="docs/brand/lockup-horizontal.svg" alt="landfall HQ" width="360">
+    <img src="docs/brand/lockup-horizontal.svg" alt="LandfallHQ" width="360">
   </picture>
 </p>
 
@@ -11,7 +11,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/andrefuller/landfallhq/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/andrefuller/landfallhq/actions/workflows/ci.yml/badge.svg"></a>
+  <a href="https://github.com/andrefuller/LandfallHQ/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/andrefuller/LandfallHQ/actions/workflows/ci.yml/badge.svg"></a>
   <!-- x-release-please-start-version -->
   <a href="CHANGELOG.md"><img alt="Version 0.16.3"
     src="https://img.shields.io/static/v1?label=version&amp;message=0.16.3&amp;color=0284c7"></a>
@@ -90,8 +90,8 @@ Requires [Docker](https://docs.docker.com/get-started/get-docker/) with Compose,
 1. Get the code and go into the folder:
 
    ```sh
-   git clone https://github.com/andrefuller/landfallhq.git
-   cd landfallhq
+   git clone https://github.com/andrefuller/LandfallHQ.git
+   cd LandfallHQ
    ```
 
 2. Copy the example settings file. On Linux: `cp .env.example .env`. On Windows: `copy .env.example .env`.
@@ -119,7 +119,7 @@ Requires [Docker](https://docs.docker.com/get-started/get-docker/) with Compose,
    docker compose logs app
    ```
 
-   Look for the line `landfallhq: no account yet. Open http://localhost:8090/login and enter setup code ABCD-2345`. If the line isn't there yet, wait a few seconds and run it again; if there are several, use the last one.
+   Look for the line `LandfallHQ: no account yet. Open http://localhost:8090/login and enter setup code ABCD-2345`. If the line isn't there yet, wait a few seconds and run it again; if there are several, use the last one.
 
 6. Open <http://localhost:8090>, fill in the "Create your account" form with that setup code, then go to **Pipeline → Add job** and add your first job.
 
@@ -157,7 +157,7 @@ All guides are in **[docs/](docs/README.md)**: setup, each part of the app, back
 
 ## Disclaimer
 
-- landfallhq is a personal project. It is not affiliated with or endorsed by the New York State Department of Labor, Google, LinkedIn or any job board or AI provider.
+- LandfallHQ is a personal project. It is not affiliated with or endorsed by the New York State Department of Labor, Google, LinkedIn or any job board or AI provider.
 - The DOL log and the WS5 export help you keep your record; they are not legal advice. You are responsible for what you report and for meeting your work search requirements.
 - AI can be wrong. The app checks AI text against your profile, but read every resume, letter, answer and email before you use it. Offer comparisons are arithmetic on your numbers, not financial advice.
 - Use your own Google and AI accounts within their terms. The software is provided as is, with no warranty.
@@ -166,4 +166,4 @@ All guides are in **[docs/](docs/README.md)**: setup, each part of the app, back
 
 Copyright © 2026 André Fuller. Licensed under the [GNU Affero General Public License v3.0](LICENSE) (AGPL-3.0-only).
 
-You can use, change and share landfallhq freely. If you share a changed version, or run one for other people over a network, you must offer them its source under the same license.
+You can use, change and share LandfallHQ freely. If you share a changed version, or run one for other people over a network, you must offer them its source under the same license.

@@ -18,7 +18,7 @@ try {
 	config = loadConfig(process.env);
 } catch (e) {
 	if (e instanceof ConfigError) {
-		console.error(`landfallhq: invalid configuration: ${e.message}`);
+		console.error(`LandfallHQ: invalid configuration: ${e.message}`);
 		process.exit(1);
 	}
 	throw e;
@@ -47,11 +47,11 @@ const { version, commit } = appVersion();
 const build = commit ? `${version} (${commit})` : version;
 const server = serve({ fetch: app.fetch, port: config.port, hostname: config.host }, (info) => {
 	console.log(
-		`landfallhq ${build} listening on ${config.host}:${info.port} (public origin ${config.publicOrigin})`,
+		`LandfallHQ ${build} listening on ${config.host}:${info.port} (public origin ${config.publicOrigin})`,
 	);
 	if (setupCode)
 		console.log(
-			`landfallhq: no account yet. Open ${config.publicOrigin}/login and enter setup code ${setupCode}`,
+			`LandfallHQ: no account yet. Open ${config.publicOrigin}/login and enter setup code ${setupCode}`,
 		);
 });
 // After serve: start() ticks at once, which is the catch-up for anything missed while stopped.

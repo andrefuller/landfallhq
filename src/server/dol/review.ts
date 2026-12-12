@@ -53,7 +53,7 @@ export function reviewActivity(
 	n: number,
 	saved: Array<{ title: string; company: string }>,
 ): string {
-	const reviewed = `Searched job alerts and company job boards for leads in landfallhq: reviewed ${n} job ${n === 1 ? 'match' : 'matches'}`;
+	const reviewed = `Searched job alerts and company job boards for leads in LandfallHQ: reviewed ${n} job ${n === 1 ? 'match' : 'matches'}`;
 	if (saved.length === 0) return `${reviewed}, none a fit to apply to`;
 	const named = saved.slice(0, SHOWN_LEADS).map((s) => `${s.title.trim()} at ${s.company.trim()}`);
 	const more = saved.length - named.length;

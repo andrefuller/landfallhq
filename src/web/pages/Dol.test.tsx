@@ -191,14 +191,14 @@ describe('Dol', () => {
 			personNameTitle: '',
 			method: '',
 			section: 'job_search',
-			activity: 'Reviewed 4 job matches in landfallhq (job alerts and company job boards)',
+			activity: 'Reviewed 4 job matches in LandfallHQ (job alerts and company job boards)',
 		});
 		const calls = setup({
 			[FIRST]: () => week({ rows: [], suggested: [review] }),
 			'POST /api/dol/8/confirm': () => json(200, { ...review, state: 'logged' }),
 		});
 		const card = (
-			await screen.findByText(/Searched for jobs · Reviewed 4 job matches in landfallhq/)
+			await screen.findByText(/Searched for jobs · Reviewed 4 job matches in LandfallHQ/)
 		).closest('[data-slot="suggestion"]') as HTMLElement;
 		await userEvent.click(within(card).getByRole('button', { name: 'Log it' }));
 		// No method to pick for a search: it logs as it is.

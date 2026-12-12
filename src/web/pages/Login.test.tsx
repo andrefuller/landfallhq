@@ -197,7 +197,7 @@ describe('Login', () => {
 		vi.spyOn(globalThis, 'fetch').mockRejectedValue(new TypeError('Failed to fetch'));
 		mount();
 		expect(
-			await screen.findByText('Could not reach landfallhq. Is it running?'),
+			await screen.findByText('Could not reach LandfallHQ. Is it running?'),
 		).toBeInTheDocument();
 	});
 });

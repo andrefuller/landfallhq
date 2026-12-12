@@ -31,7 +31,7 @@ It restores the same way as the others (below).
 
 **Where they go.** The host folder `../landfallhq-backups` (next to this project), or the folder in `LANDFALL_BACKUP_DIR` (use the same path in the restore command below). It is mounted at `/backups` in the app, and `BACKUP_DIR=/backups` is set in `compose.yaml`.
 
-On Linux, create the folder first and let the container's `node` user (uid 1000) write to it, e.g. `mkdir -p ../landfallhq-backups && sudo chown 1000 ../landfallhq-backups`. Otherwise Docker creates it owned by root, and every backup fails with a permission error (`EACCES`), shown in Settings → Data and in the log as `landfallhq: backup failed: …`.
+On Linux, create the folder first and let the container's `node` user (uid 1000) write to it, e.g. `mkdir -p ../landfallhq-backups && sudo chown 1000 ../landfallhq-backups`. Otherwise Docker creates it owned by root, and every backup fails with a permission error (`EACCES`), shown in Settings → Data and in the log as `LandfallHQ: backup failed: …`.
 
 **Leftover files.** A backup that is cut off can leave `.tmp-*` folders and `*.partial` files in the backup folder. While a backup runs it holds `.backup.lock` in the folder, so the app and a manual backup never run one at the same time. The lock records which process holds it. A lock is treated as left over and replaced when its process is gone (a manual backup stopped with Ctrl-C, or an app that restarted) or it's older than an hour. If two backups find the same old lock at once, only one takes it and the other stops as busy. The backup that takes it removes all leftovers, since only the lock holder writes them. Each archive is flushed to disk before it gets its final name. Don't keep your own files with those names there.
 
@@ -43,7 +43,7 @@ docker run --rm -v landfallhq_landfallhq-data:/data -v "$PWD/../landfallhq-backu
 docker compose start
 ```
 
-Use the real file name. The `chown` matters when the volume is new (after `down -v` or on another machine): Docker creates it owned by root, and the app runs as uid 1000, so it could only open the database read-only. The volume name is `landfallhq_landfallhq-data` when the project folder is `landfallhq`; check `docker volume ls` if yours differs.
+Use the real file name. The `chown` matters when the volume is new (after `down -v` or on another machine): Docker creates it owned by root, and the app runs as uid 1000, so it could only open the database read-only. The volume name is `landfallhq_landfallhq-data` when the project folder is `LandfallHQ`; check `docker volume ls` if yours differs.
 
 **Off-device copies are yours.** A backup on the same machine doesn't survive losing it, and a disk that isn't encrypted is readable by anyone who holds it. Copy the backup folder to another disk or cloud storage yourself.
 
@@ -53,7 +53,7 @@ Never run `docker compose down -v` (or `pnpm dc down -v`) unless you mean to del
 
 ## Dependency updates
 
-The code is at [andrefuller/landfallhq](https://github.com/andrefuller/landfallhq). CI runs the checks, the tests, the build and a Docker build on every pull request and on each push to `main`. A push to a branch without a PR isn't checked; open a PR to run it.
+The code is at [andrefuller/LandfallHQ](https://github.com/andrefuller/LandfallHQ). CI runs the checks, the tests, the build and a Docker build on every pull request and on each push to `main`. A push to a branch without a PR isn't checked; open a PR to run it.
 
 The Docker images (`Dockerfile` and `compose.yaml`, by digest) and the CI actions (`.github/workflows/ci.yml`, by commit SHA) are pinned to exact versions so builds are reproducible. Security fixes reach them through **Dependabot** (`.github/dependabot.yml`), which opens weekly PRs:
 
@@ -86,7 +86,7 @@ A scope is optional: `fix(dol): …`. Only feat, fix, perf and revert lines reac
 
 **Making a release.** After each merge to `main`, Release Please opens or updates one PR, "chore: release X.Y.Z", which bumps `package.json` and adds the new section to `CHANGELOG.md`. Nothing is released until you merge it. Merging it tags `vX.Y.Z` and publishes the GitHub Release with that section. Then rebuild (`docker compose up -d --build`, or `pnpm dc up -d --build` on a Mac) and the app reports the new version (`/api/version`, the start-up log). To add notes such as upgrade steps, edit the release PR's `CHANGELOG.md` section before merging, or the GitHub Release afterwards.
 
-- Release Please acts with the repo secret `RELEASE_PLEASE_TOKEN`, a fine-grained personal access token, so its release PR gets CI like any other PR. (`main`'s ruleset requires CI's `check`, and GitHub runs no CI for a PR opened with a workflow's own token.) The token is scoped to this repo only, with Contents, Pull requests and Issues set to read and write. When it expires, release runs fail at the Release Please step. Make a new one with the same settings at github.com → Settings → Developer settings → Fine-grained tokens, then run `gh secret set RELEASE_PLEASE_TOKEN --repo andrefuller/landfallhq` and paste it at the prompt. If a release PR's check is ever missing, close and reopen the PR: a reopen by you runs CI too.
+- Release Please acts with the repo secret `RELEASE_PLEASE_TOKEN`, a fine-grained personal access token, so its release PR gets CI like any other PR. (`main`'s ruleset requires CI's `check`, and GitHub runs no CI for a PR opened with a workflow's own token.) The token is scoped to this repo only, with Contents, Pull requests and Issues set to read and write. When it expires, release runs fail at the Release Please step. Make a new one with the same settings at github.com → Settings → Developer settings → Fine-grained tokens, then run `gh secret set RELEASE_PLEASE_TOKEN --repo andrefuller/LandfallHQ` and paste it at the prompt. If a release PR's check is ever missing, close and reopen the PR: a reopen by you runs CI too.
 - `CHANGELOG.md` is written by Release Please, so Biome leaves it alone (`biome.json`).
 - The README's version badge sits between `x-release-please-start-version` and `x-release-please-end` comments, and `README.md` is listed under `extra-files` in `release-please-config.json`, so each release PR bumps the badge with `package.json`. Keep both markers if you edit the badges.
 - Releases up to 0.5.0 were tagged by hand, and their notes are on the GitHub Releases page. Of the merges between 0.5.0 and the switch to Release Please, only the few with `feat:` or `fix:` titles appear in `CHANGELOG.md`; the rest had plain titles.

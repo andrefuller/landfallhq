@@ -47,7 +47,7 @@ function todayLine(db: Db, at: number): string {
 
 /**
  * What Ask is: the app's version, the model answering, and the DOL requirement when tracking is on. Evidence too,
- * so "landfallhq 0.12.0" or "3 a week" may be quoted back.
+ * so "LandfallHQ 0.12.0" or "3 a week" may be quoted back.
  */
 export function appLine(db: Db): string {
 	const { version } = appVersion();
@@ -60,7 +60,7 @@ export function appLine(db: Db): string {
 	// PROVIDER_LABELS says where the data goes ("Sends data to Anthropic"); PROVIDER_NAMES is the
 	// setting's own name ("Claude").
 	const where = PROVIDER_LABELS[provider].replace(/^\w/, (c) => c.toLowerCase());
-	return `You are Ask, the chat in landfallhq ${version}, answering with ${modelName(db, provider, model)} (${PROVIDER_NAMES[provider]} in Settings → AI; ${where}).${tracking}`;
+	return `You are Ask, the chat in LandfallHQ ${version}, answering with ${modelName(db, provider, model)} (${PROVIDER_NAMES[provider]} in Settings → AI; ${where}).${tracking}`;
 }
 
 export function systemPrompt(db: Db, at: number, page?: string | null): string {

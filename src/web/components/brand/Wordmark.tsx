@@ -6,7 +6,7 @@ const HQ =
 	'M426.72 0V-89.4H440.82V-49.98H482.22V-89.4H496.32V0H482.22V-37.38H440.82V0ZM558.24 1.44Q548.52 1.44 540.15 -2.01Q531.78 -5.46 525.51 -11.7Q519.24 -17.94 515.7 -26.37Q512.16 -34.8 512.16 -44.76Q512.16 -54.72 515.67 -63.15Q519.18 -71.58 525.45 -77.79Q531.72 -84 540.09 -87.42Q548.46 -90.84 558.24 -90.84Q568.02 -90.84 576.39 -87.39Q584.76 -83.94 591.03 -77.73Q597.3 -71.52 600.81 -63.12Q604.32 -54.72 604.32 -44.76Q604.32 -34.8 600.78 -26.37Q597.24 -17.94 590.97 -11.7Q584.7 -5.46 576.33 -2.01Q567.96 1.44 558.24 1.44ZM558.24 -11.46Q565.2 -11.46 571.02 -13.98Q576.84 -16.5 581.16 -21.03Q585.48 -25.56 587.85 -31.62Q590.22 -37.68 590.22 -44.76Q590.22 -51.78 587.85 -57.81Q585.48 -63.84 581.16 -68.4Q576.84 -72.96 571.02 -75.45Q565.2 -77.94 558.24 -77.94Q551.28 -77.94 545.46 -75.45Q539.64 -72.96 535.32 -68.4Q531 -63.84 528.63 -57.81Q526.26 -51.78 526.26 -44.76Q526.26 -37.68 528.63 -31.62Q531 -25.56 535.32 -21.03Q539.64 -16.5 545.49 -13.98Q551.34 -11.46 558.24 -11.46ZM580.62 10.8 551.4 -35.76H566.46L595.86 10.8Z';
 
 /**
- * The landfall HQ lockup: the Planted L mark is the first l of "landfall" (a stem with the mark's
+ * The LandfallHQ lockup: the Planted L mark is the first l of "landfall" (a stem with the mark's
  * ground as its foot, 3.9 strokes long, and the swallowtail flag at its top), then "HQ" at the
  * word's size and weight. Outlined from Plus Jakarta Sans so it looks the same without the font.
  * The l and the word take the text colour; the flag and HQ the brand flag colour (deep sky on
@@ -16,7 +16,7 @@ export function Wordmark({ className = '' }: { className?: string }) {
 	return (
 		<svg
 			role="img"
-			aria-label="landfall HQ"
+			aria-label="LandfallHQ"
 			viewBox="0 -107 665 118"
 			className={`w-auto ${className}`}
 		>

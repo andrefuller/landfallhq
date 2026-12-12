@@ -28,7 +28,7 @@ export async function createUser(db: Db, username: string, password: string): Pr
 	// Check and insert in one transaction after the slow hash, so two racing creates make one user.
 	return db.transaction((tx) => {
 		if (userCount(tx) > 0)
-			throw new UserExistsError('a user already exists (landfallhq is single-user)');
+			throw new UserExistsError('a user already exists (LandfallHQ is single-user)');
 		return tx
 			.insert(user)
 			.values({ username, passwordHash, createdAt: Date.now() })

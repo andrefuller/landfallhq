@@ -2,7 +2,7 @@
 
 ## What this changes
 
-<!-- What changes for someone using landfallhq, and why. Link the issue if there is one. -->
+<!-- What changes for someone using LandfallHQ, and why. Link the issue if there is one. -->
 
 ## How it was checked
 

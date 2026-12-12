@@ -2,7 +2,7 @@
 
 # Install and run
 
-Start landfallhq with Docker, create your account, keep the encryption key in the macOS Keychain if you want, and add the PDF service.
+Start LandfallHQ with Docker, create your account, keep the encryption key in the macOS Keychain if you want, and add the PDF service.
 
 ## First run (Linux and Windows)
 
@@ -11,8 +11,8 @@ Requires [Docker](https://docs.docker.com/get-started/get-docker/) with Compose,
 1. Get the code and go into the folder:
 
    ```sh
-   git clone https://github.com/andrefuller/landfallhq.git
-   cd landfallhq
+   git clone https://github.com/andrefuller/LandfallHQ.git
+   cd LandfallHQ
    ```
 
 2. Copy the example settings file. On Linux: `cp .env.example .env`. On Windows: `copy .env.example .env`.
@@ -38,7 +38,7 @@ Requires [Docker](https://docs.docker.com/get-started/get-docker/) with Compose,
    docker compose logs app
    ```
 
-   Look for the line `landfallhq: no account yet. Open http://localhost:8090/login and enter setup code ABCD-2345`. If the line isn't there yet, wait a few seconds and run it again; if there are several, use the last one.
+   Look for the line `LandfallHQ: no account yet. Open http://localhost:8090/login and enter setup code ABCD-2345`. If the line isn't there yet, wait a few seconds and run it again; if there are several, use the last one.
 
 6. Open <http://localhost:8090>, fill in the "Create your account" form with that setup code, then go to **Pipeline → Add job** and add your first job.
 

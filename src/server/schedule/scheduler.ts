@@ -188,7 +188,7 @@ export function createScheduler(deps: {
 			const message = (e instanceof Error ? e.message : String(e)).slice(0, ERROR_MAX);
 			// Also in the server log, so a failing nightly backup shows in `docker compose logs`.
 			// A RetrySoon tries again next minute; logging each one would flood the log.
-			if (!(e instanceof RetrySoon)) console.error(`landfallhq: ${job.name} failed: ${message}`);
+			if (!(e instanceof RetrySoon)) console.error(`LandfallHQ: ${job.name} failed: ${message}`);
 			record(
 				job.name,
 				{ lastOutcome: 'error', lastCounts: {}, lastError: message },
@@ -237,10 +237,10 @@ export function createScheduler(deps: {
 		}
 		// Never reject: the interval would make it an unhandled rejection, which ends the
 		// process. A fixed message only; the error could carry data.
-		if (failed) console.error('landfallhq: scheduler tick failed');
+		if (failed) console.error('LandfallHQ: scheduler tick failed');
 		const settled = await Promise.allSettled(started);
 		if (settled.some((r) => r.status === 'rejected'))
-			console.error('landfallhq: scheduler tick failed');
+			console.error('LandfallHQ: scheduler tick failed');
 	};
 
 	const runNow = async (name: string) => run(find(name));
