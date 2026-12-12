@@ -11,7 +11,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/andrefuller/landfallhq/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/andrefuller/landfallhq/actions/workflows/ci.yml/badge.svg"></a>
+  <a href="https://github.com/andrefuller/LandfallHQ/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/andrefuller/LandfallHQ/actions/workflows/ci.yml/badge.svg"></a>
   <!-- x-release-please-start-version -->
   <a href="CHANGELOG.md"><img alt="Version 0.16.3"
     src="https://img.shields.io/static/v1?label=version&amp;message=0.16.3&amp;color=0284c7"></a>
@@ -90,8 +90,8 @@ Requires [Docker](https://docs.docker.com/get-started/get-docker/) with Compose,
 1. Get the code and go into the folder:
 
    ```sh
-   git clone https://github.com/andrefuller/landfallhq.git
-   cd landfallhq
+   git clone https://github.com/andrefuller/LandfallHQ.git
+   cd LandfallHQ
    ```
 
 2. Copy the example settings file. On Linux: `cp .env.example .env`. On Windows: `copy .env.example .env`.

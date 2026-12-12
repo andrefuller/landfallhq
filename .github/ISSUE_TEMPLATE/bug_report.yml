@@ -7,7 +7,7 @@ body:
       value: |
         Thanks for reporting. Issues are public, and LandfallHQ holds your job search, so **remove names, email addresses, companies, phone numbers and keys** from everything you paste below.
 
-        Found a security problem? Don't open an issue: report it privately from the [Security tab](https://github.com/andrefuller/landfallhq/security/advisories/new).
+        Found a security problem? Don't open an issue: report it privately from the [Security tab](https://github.com/andrefuller/LandfallHQ/security/advisories/new).
   - type: input
     id: version
     attributes:

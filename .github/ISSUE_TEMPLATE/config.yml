@@ -1,11 +1,11 @@
 blank_issues_enabled: false
 contact_links:
   - name: Ask a question
-    url: https://github.com/andrefuller/landfallhq/discussions/categories/q-a
+    url: https://github.com/andrefuller/LandfallHQ/discussions/categories/q-a
     about: Setup help and how-to questions go in Discussions.
   - name: Report a security problem
-    url: https://github.com/andrefuller/landfallhq/security/advisories/new
+    url: https://github.com/andrefuller/LandfallHQ/security/advisories/new
     about: Report it privately, not in a public issue.
   - name: Read the docs
-    url: https://github.com/andrefuller/landfallhq/blob/main/docs/README.md
+    url: https://github.com/andrefuller/LandfallHQ/blob/main/docs/README.md
     about: Setup, each part of the app, backups and security.

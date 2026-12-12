@@ -11,8 +11,8 @@ Requires [Docker](https://docs.docker.com/get-started/get-docker/) with Compose,
 1. Get the code and go into the folder:
 
    ```sh
-   git clone https://github.com/andrefuller/landfallhq.git
-   cd landfallhq
+   git clone https://github.com/andrefuller/LandfallHQ.git
+   cd LandfallHQ
    ```
 
 2. Copy the example settings file. On Linux: `cp .env.example .env`. On Windows: `copy .env.example .env`.

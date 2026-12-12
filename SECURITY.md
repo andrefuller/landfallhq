@@ -6,7 +6,7 @@ How to report a security problem in LandfallHQ, which versions get fixes, and th
 
 Please report security problems privately. Don't open a public issue.
 
-Use **Report a vulnerability** on this repository's [Security tab](https://github.com/andrefuller/landfallhq/security/advisories/new). Include what you found, how to reproduce it, and the version (Settings → General shows it).
+Use **Report a vulnerability** on this repository's [Security tab](https://github.com/andrefuller/LandfallHQ/security/advisories/new). Include what you found, how to reproduce it, and the version (Settings → General shows it).
 
 ## Supported versions
 

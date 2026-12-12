@@ -11,7 +11,7 @@ LandfallHQ is a single-user, self-hosted job search app. Changes fit best when t
 - **The app never sends mail:** it writes Gmail drafts only.
 - **Data stays local:** each AI task sends only what it needs, to the provider the user picked.
 
-For anything bigger than a fix, open a [feature request](https://github.com/andrefuller/landfallhq/issues/new/choose) first, so we can agree on the shape before you build it.
+For anything bigger than a fix, open a [feature request](https://github.com/andrefuller/LandfallHQ/issues/new/choose) first, so we can agree on the shape before you build it.
 
 Found a security problem? Don't open an issue or a PR: report it privately, as [SECURITY.md](SECURITY.md) describes.
 
