@@ -14,7 +14,7 @@ env_key() { [ -f .env ] && sed -n 's/^LANDFALL_SECRET_KEY=//p' .env | tail -n 1;
 case "${1:-}" in
 init)
 	if read_key >/dev/null; then
-		echo "landfallhq: a key is already in the Keychain (service '$SERVICE'); not overwriting." >&2
+		echo "LandfallHQ: a key is already in the Keychain (service '$SERVICE'); not overwriting." >&2
 		exit 1
 	fi
 	key=""
@@ -26,7 +26,7 @@ init)
 		tmp=$(mktemp)
 		sed 's/^LANDFALL_SECRET_KEY=.*/LANDFALL_SECRET_KEY=/' .env > "$tmp" && cat "$tmp" > .env && rm -f "$tmp"
 	fi
-	echo "landfallhq: key stored in Keychain (service '$SERVICE') and removed from .env."
+	echo "LandfallHQ: key stored in Keychain (service '$SERVICE') and removed from .env."
 	;;
 run)
 	shift
@@ -34,7 +34,7 @@ run)
 	if [ -z "${LANDFALL_SECRET_KEY:-}" ]; then
 		LANDFALL_SECRET_KEY=$(read_key || env_key || true)
 		[ -n "$LANDFALL_SECRET_KEY" ] || {
-			echo "landfallhq: no key in the Keychain or .env. Put one after LANDFALL_SECRET_KEY= in .env, or on a Mac run: scripts/key init" >&2
+			echo "LandfallHQ: no key in the Keychain or .env. Put one after LANDFALL_SECRET_KEY= in .env, or on a Mac run: scripts/key init" >&2
 			exit 1
 		}
 		export LANDFALL_SECRET_KEY

@@ -194,7 +194,7 @@ describe('/api/matches', () => {
 				section: 'job_search',
 				date: '2026-11-10',
 				activity:
-					'Searched job alerts and company job boards for leads in landfallhq: reviewed 1 job match, none a fit to apply to',
+					'Searched job alerts and company job boards for leads in LandfallHQ: reviewed 1 job match, none a fit to apply to',
 			},
 		]);
 		await send('POST', `/api/matches/${ids[1]}/dismiss`);

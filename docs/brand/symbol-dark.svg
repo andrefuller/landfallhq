@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256"><title>landfallhq</title>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256"><title>LandfallHQ</title>
   <!-- Master (full colour, dark backgrounds). Grid 8. Pole + ground = L, stroke 32. Swallowtail flag 84 x 56, notch 28 at 45°, hung 16 below the pole top. Optically centred. -->
   <path fill="#F1F5F9" d="M50 26h32v168h124v32H50z"/>
   <path fill="#7DD3FC" d="M82 42h84l-28 28 28 28H82z"/>

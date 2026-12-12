@@ -31,7 +31,7 @@ It restores the same way as the others (below).
 
 **Where they go.** The host folder `../landfallhq-backups` (next to this project), or the folder in `LANDFALL_BACKUP_DIR` (use the same path in the restore command below). It is mounted at `/backups` in the app, and `BACKUP_DIR=/backups` is set in `compose.yaml`.
 
-On Linux, create the folder first and let the container's `node` user (uid 1000) write to it, e.g. `mkdir -p ../landfallhq-backups && sudo chown 1000 ../landfallhq-backups`. Otherwise Docker creates it owned by root, and every backup fails with a permission error (`EACCES`), shown in Settings → Data and in the log as `landfallhq: backup failed: …`.
+On Linux, create the folder first and let the container's `node` user (uid 1000) write to it, e.g. `mkdir -p ../landfallhq-backups && sudo chown 1000 ../landfallhq-backups`. Otherwise Docker creates it owned by root, and every backup fails with a permission error (`EACCES`), shown in Settings → Data and in the log as `LandfallHQ: backup failed: …`.
 
 **Leftover files.** A backup that is cut off can leave `.tmp-*` folders and `*.partial` files in the backup folder. While a backup runs it holds `.backup.lock` in the folder, so the app and a manual backup never run one at the same time. The lock records which process holds it. A lock is treated as left over and replaced when its process is gone (a manual backup stopped with Ctrl-C, or an app that restarted) or it's older than an hour. If two backups find the same old lock at once, only one takes it and the other stops as busy. The backup that takes it removes all leftovers, since only the lock holder writes them. Each archive is flushed to disk before it gets its final name. Don't keep your own files with those names there.
 
@@ -43,7 +43,7 @@ docker run --rm -v landfallhq_landfallhq-data:/data -v "$PWD/../landfallhq-backu
 docker compose start
 ```
 
-Use the real file name. The `chown` matters when the volume is new (after `down -v` or on another machine): Docker creates it owned by root, and the app runs as uid 1000, so it could only open the database read-only. The volume name is `landfallhq_landfallhq-data` when the project folder is `landfallhq`; check `docker volume ls` if yours differs.
+Use the real file name. The `chown` matters when the volume is new (after `down -v` or on another machine): Docker creates it owned by root, and the app runs as uid 1000, so it could only open the database read-only. The volume name is `landfallhq_landfallhq-data` when the project folder is `LandfallHQ`; check `docker volume ls` if yours differs.
 
 **Off-device copies are yours.** A backup on the same machine doesn't survive losing it, and a disk that isn't encrypted is readable by anyone who holds it. Copy the backup folder to another disk or cloud storage yourself.
 

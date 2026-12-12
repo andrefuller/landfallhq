@@ -150,7 +150,7 @@ function Candidate({
 				<>
 					<p className="rounded-lg border border-border bg-background p-g8 text-body">
 						{c.employer
-							? `${c.employer} isn't in landfallhq yet. Check what the email says, then add it.`
+							? `${c.employer} isn't in LandfallHQ yet. Check what the email says, then add it.`
 							: "The email doesn't name the employer. Check it, then add it."}
 					</p>
 					<div className="grid gap-g8 md:grid-cols-2">

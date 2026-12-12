@@ -113,7 +113,7 @@ function resolve(iv: Iv, ev: CalEvent, timeZone: string): Resolution {
 	if (appChanged && calChanged) {
 		const eventWins = ev.updated > iv.timeUpdatedAt;
 		const [kept, replaced] = eventWins ? [t.start, ivStart] : [ivStart, t.start];
-		const note = `Calendar and landfallhq both changed this interview; kept ${when(kept, timeZone)}, replaced ${when(replaced, timeZone)}`;
+		const note = `Calendar and LandfallHQ both changed this interview; kept ${when(kept, timeZone)}, replaced ${when(replaced, timeZone)}`;
 		return eventWins ? { kind: 'take', ...t, note } : { kind: 'keep', note };
 	}
 	if (calChanged) return { kind: 'take', ...t };
@@ -620,7 +620,7 @@ export async function syncCalendar(deps: Deps, cal: Calendar): Promise<CalendarC
 			failed++;
 			onFail?.();
 			// A fixed message: the error could carry event or request data.
-			console.error(`landfallhq: calendar ${what} failed`);
+			console.error(`LandfallHQ: calendar ${what} failed`);
 		}
 	}
 

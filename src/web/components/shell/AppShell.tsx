@@ -30,7 +30,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 								<header className="sticky top-0 z-30 flex min-h-g55 items-center gap-g21 border-b bg-background/90 px-g21 py-g5 backdrop-blur md:px-g34 md:py-g13">
 									<Link
 										to="/"
-										aria-label="landfallHQ, go to Today"
+										aria-label="LandfallHQ, go to Today"
 										className="-ml-1 flex min-h-11 items-center rounded-md px-g5 md:hidden"
 									>
 										<Wordmark className="h-6 text-foreground" />

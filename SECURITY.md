@@ -1,6 +1,6 @@
 # Security policy
 
-How to report a security problem in landfallhq, which versions get fixes, and the setup it's built for.
+How to report a security problem in LandfallHQ, which versions get fixes, and the setup it's built for.
 
 ## Report a vulnerability
 
@@ -12,6 +12,6 @@ Use **Report a vulnerability** on this repository's [Security tab](https://githu
 
 Only the latest release gets fixes. Update with `git pull` and `docker compose up -d --build`; see [Operations](docs/operations.md).
 
-## How landfallhq is meant to run
+## How LandfallHQ is meant to run
 
-landfallhq is single-user and self-hosted. Its port is published on `127.0.0.1` only, and other devices reach it over Tailscale. Opening the port to the internet is not supported. [Security and privacy](docs/security.md) explains how the app protects your data.
+LandfallHQ is single-user and self-hosted. Its port is published on `127.0.0.1` only, and other devices reach it over Tailscale. Opening the port to the internet is not supported. [Security and privacy](docs/security.md) explains how the app protects your data.

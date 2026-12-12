@@ -199,7 +199,7 @@ export function googleRoutes(deps: Deps) {
 		} catch (e) {
 			// Status only: never the token or the response body.
 			const why = e instanceof GoogleHttpError ? `HTTP ${e.status}` : (e as Error)?.name;
-			console.error(`landfallhq: google connect: Gmail profile failed (${why})`);
+			console.error(`LandfallHQ: google connect: Gmail profile failed (${why})`);
 			return fail('profile');
 		}
 		// Before the new tokens, so no job runs on the old account's cursors meanwhile.

@@ -1,10 +1,10 @@
-# Contributing to landfallhq
+# Contributing to LandfallHQ
 
 Thanks for helping. This page covers what fits the project, how to run it from source, and what a pull request needs. Everyone taking part follows the [code of conduct](CODE_OF_CONDUCT.md).
 
 ## What fits
 
-landfallhq is a single-user, self-hosted job search app. Changes fit best when they keep to its rules:
+LandfallHQ is a single-user, self-hosted job search app. Changes fit best when they keep to its rules:
 
 - **One person, one machine:** no accounts for other people, no hosted service.
 - **AI proposes, code checks, you decide:** AI text must trace back to profile facts, and status changes, DOL entries and applications wait for the user.
@@ -59,4 +59,4 @@ Pull requests are squash-merged, so the title becomes the commit message on `mai
 
 ## License
 
-landfallhq is licensed under the [GNU Affero General Public License v3.0](LICENSE). By opening a pull request, you agree that your contribution is licensed the same way.
+LandfallHQ is licensed under the [GNU Affero General Public License v3.0](LICENSE). By opening a pull request, you agree that your contribution is licensed the same way.

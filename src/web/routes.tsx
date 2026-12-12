@@ -51,7 +51,7 @@ function RequireAuth() {
 	if (status === 'unreachable')
 		return (
 			<main className="p-g21">
-				<LoadError what="landfallhq" onRetry={check} />
+				<LoadError what="LandfallHQ" onRetry={check} />
 			</main>
 		);
 	if (status === 'login' || !status.authenticated) {

@@ -129,7 +129,7 @@ describe('AppRoutes', () => {
 			</ThemeProvider>,
 		);
 		expect(screen.getByText('Loading…')).toBeInTheDocument();
-		expect(await screen.findByText(/Couldn't load landfallhq/)).toBeInTheDocument();
+		expect(await screen.findByText(/Couldn't load LandfallHQ/)).toBeInTheDocument();
 		expect(screen.queryByLabelText('Username')).not.toBeInTheDocument();
 		down = false;
 		await userEvent.click(screen.getByRole('button', { name: 'Try again' }));

@@ -3,9 +3,9 @@ import { describe, expect, it } from 'vitest';
 import { Wordmark } from './Wordmark';
 
 describe('Wordmark (the lockup)', () => {
-	it('is one image named landfall HQ, with the mark as the first l of the outlined word', () => {
+	it('is one image named LandfallHQ, with the mark as the first l of the outlined word', () => {
 		const { container } = render(<Wordmark className="h-7" />);
-		const svg = screen.getByRole('img', { name: 'landfall HQ' });
+		const svg = screen.getByRole('img', { name: 'LandfallHQ' });
 		expect(svg.tagName.toLowerCase()).toBe('svg');
 		expect(svg).toHaveClass('h-7');
 		// Outlined letters, no live text: it looks the same without the font.

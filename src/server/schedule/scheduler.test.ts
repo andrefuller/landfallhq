@@ -246,7 +246,7 @@ describe('scheduler', () => {
 			const { s } = setup([a, b]);
 			await s.tick();
 			expect(log.mock.calls).toEqual([
-				["landfallhq: backup failed: EACCES: permission denied, open '/backups/x.tgz'"],
+				["LandfallHQ: backup failed: EACCES: permission denied, open '/backups/x.tgz'"],
 			]);
 		} finally {
 			log.mockRestore();
@@ -609,7 +609,7 @@ describe('scheduler', () => {
 			s.start();
 			await new Promise((r) => setTimeout(r, 10));
 			expect(g.calls).toBe(0);
-			expect(log).toHaveBeenCalledWith('landfallhq: scheduler tick failed');
+			expect(log).toHaveBeenCalledWith('LandfallHQ: scheduler tick failed');
 			// Only the fixed message: never the error, which could carry data.
 			expect(log.mock.calls.every((c) => c.length === 1)).toBe(true);
 			await expect(s.tick()).resolves.toBeUndefined();
@@ -679,7 +679,7 @@ describe('scheduler', () => {
 			await s.tick();
 			expect(a.calls).toBe(0);
 			expect(b.calls).toBe(1);
-			expect(log).toHaveBeenCalledWith('landfallhq: scheduler tick failed');
+			expect(log).toHaveBeenCalledWith('LandfallHQ: scheduler tick failed');
 		} finally {
 			spy.mockRestore();
 			log.mockRestore();

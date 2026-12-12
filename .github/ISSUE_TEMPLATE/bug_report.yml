@@ -1,11 +1,11 @@
 name: Bug report
-description: Something in landfallhq doesn't work as described in the docs.
+description: Something in LandfallHQ doesn't work as described in the docs.
 labels: [bug]
 body:
   - type: markdown
     attributes:
       value: |
-        Thanks for reporting. Issues are public, and landfallhq holds your job search, so **remove names, email addresses, companies, phone numbers and keys** from everything you paste below.
+        Thanks for reporting. Issues are public, and LandfallHQ holds your job search, so **remove names, email addresses, companies, phone numbers and keys** from everything you paste below.
 
         Found a security problem? Don't open an issue: report it privately from the [Security tab](https://github.com/andrefuller/landfallhq/security/advisories/new).
   - type: input

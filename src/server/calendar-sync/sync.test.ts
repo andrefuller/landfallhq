@@ -726,7 +726,7 @@ describe('syncCalendar: pull', () => {
 		// Its time is not sent back to Calendar.
 		for (const p of s.ops('patch')) expect(bodyOf(p)).not.toHaveProperty('start');
 		expect(s.notes()).toContain(
-			'Calendar and landfallhq both changed this interview; kept 2026-11-12 17:00, replaced 2026-11-12 16:00',
+			'Calendar and LandfallHQ both changed this interview; kept 2026-11-12 17:00, replaced 2026-11-12 16:00',
 		);
 	});
 
@@ -770,7 +770,7 @@ describe('syncCalendar: pull', () => {
 			Date.parse('2026-11-12T21:00:00Z'),
 		);
 		expect(s.notes()).toContain(
-			'Calendar and landfallhq both changed this interview; kept 2026-11-12 16:00, replaced 2026-11-12 17:00',
+			'Calendar and LandfallHQ both changed this interview; kept 2026-11-12 16:00, replaced 2026-11-12 17:00',
 		);
 		expect(s.row(iv.id)?.calendarDirty).toBe(false);
 	});
@@ -797,7 +797,7 @@ describe('syncCalendar: pull', () => {
 		s.box.changed = [];
 		s.setNow(NOW + 3 * HOUR);
 		await s.sync();
-		const note = 'Calendar and landfallhq both changed this interview; kept 2026-11-12 16:00';
+		const note = 'Calendar and LandfallHQ both changed this interview; kept 2026-11-12 16:00';
 		expect(s.notes().split(note).length - 1).toBe(1);
 		expect(Date.parse(s.box.events.get('ev1')?.start ?? '')).toBe(
 			Date.parse('2026-11-12T21:00:00Z'),

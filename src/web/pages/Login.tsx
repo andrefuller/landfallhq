@@ -8,7 +8,7 @@ import { ApiError, api } from '@/lib/api';
 import type { AuthStatus } from '../../shared/api';
 
 function message(e: unknown): ReactNode {
-	if (!(e instanceof ApiError)) return 'Could not reach landfallhq. Is it running?';
+	if (!(e instanceof ApiError)) return 'Could not reach LandfallHQ. Is it running?';
 	if (e.code === 'invalid_credentials') return 'Wrong username or password.';
 	if (e.code === 'bad_setup_code')
 		return "That setup code doesn't match. Check the app's log; the code changes when the app restarts.";
@@ -20,7 +20,7 @@ function message(e: unknown): ReactNode {
 		return `Too many attempts. Try again in ${sec < 60 ? `${sec} s` : `${Math.ceil(sec / 60)} min`}.`;
 	}
 	if (e.code === 'bad_origin')
-		return `This address (${window.location.origin}) isn't allowed to sign in. Open landfallhq at its usual address, or add this one to ALLOWED_ORIGINS in .env.`;
+		return `This address (${window.location.origin}) isn't allowed to sign in. Open LandfallHQ at its usual address, or add this one to ALLOWED_ORIGINS in .env.`;
 	return 'Something went wrong. Try again.';
 }
 

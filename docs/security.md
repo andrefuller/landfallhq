@@ -2,7 +2,7 @@
 
 # Security and privacy
 
-How landfallhq limits who can reach it, protects your saved secrets, and keeps outside text from steering the AI. To report a security problem, see [SECURITY.md](../SECURITY.md).
+How LandfallHQ limits who can reach it, protects your saved secrets, and keeps outside text from steering the AI. To report a security problem, see [SECURITY.md](../SECURITY.md).
 
 ## Who can reach the app
 
@@ -33,6 +33,6 @@ Inside that text, any `<` that would start such a tag is replaced with `‹`, wh
 
 ## Content Security Policy
 
-The Content Security Policy (CSP) tells the browser which scripts and styles a page may load. landfallhq allows only its own scripts and stylesheets.
+The Content Security Policy (CSP) tells the browser which scripts and styles a page may load. LandfallHQ allows only its own scripts and stylesheets.
 
 The one exception is a fresh random `style-src` nonce on each HTML page, sent in `<meta name="csp-nonce">`, so Radix's dialog scroll lock can add its single `<style>` tag. Any other inline `<style>` is blocked, and API and asset responses carry no nonce.

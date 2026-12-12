@@ -35,19 +35,15 @@ describe('AppShell', () => {
 		expect(names).toEqual(['Today', 'Review', 'Add a job', 'Pipeline', 'DOL']);
 	});
 
-	it('the expanded sidebar shows the landfall HQ lockup alone; collapsed, just the app icon', async () => {
+	it('the expanded sidebar shows the LandfallHQ lockup alone; collapsed, just the app icon', async () => {
 		mount();
 		const side = screen.getByRole('navigation', { name: 'Sidebar' });
-		expect(within(side).getByRole('img', { name: 'landfall HQ' }).tagName.toLowerCase()).toBe(
-			'svg',
-		);
-		expect(within(side).queryByRole('img', { name: 'landfallhq' })).toBeNull();
+		// Both are named LandfallHQ: one image each way, the lockup (svg) or the icon (img).
+		const logo = () => within(side).getAllByRole('img', { name: 'LandfallHQ' });
+		expect(logo().map((el) => el.tagName.toLowerCase())).toEqual(['svg']);
 		await userEvent.click(within(side).getByRole('button', { name: /collapse/i }));
-		expect(within(side).getByRole('img', { name: 'landfallhq' })).toHaveAttribute(
-			'src',
-			'/icons/favicon.svg',
-		);
-		expect(within(side).queryByRole('img', { name: 'landfall HQ' })).toBeNull();
+		expect(logo()).toHaveLength(1);
+		expect(logo()[0]).toHaveAttribute('src', '/icons/favicon.svg');
 	});
 
 	it('the phone header has an ✦ Ask link to /ask, left of the menu', () => {
@@ -76,7 +72,7 @@ describe('AppShell', () => {
 
 	it('the header logo goes to Today', () => {
 		mount('/pipeline');
-		expect(screen.getByRole('link', { name: 'landfallHQ, go to Today' })).toHaveAttribute(
+		expect(screen.getByRole('link', { name: 'LandfallHQ, go to Today' })).toHaveAttribute(
 			'href',
 			'/',
 		);

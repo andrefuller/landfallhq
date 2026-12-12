@@ -234,7 +234,7 @@ describe('the app line', () => {
 		seed(db);
 		const { ai } = readSettings(db);
 		const line = appLine(db);
-		expect(line).toContain(`landfallhq ${appVersion().version}`);
+		expect(line).toContain(`LandfallHQ ${appVersion().version}`);
 		expect(line).toContain(
 			`answering with ${ai.tasks.ask.model} (Claude in Settings → AI; sends data to Anthropic).`,
 		);

@@ -94,7 +94,7 @@ In **Settings → Statuses**, a move, rename, **Hidden** or **End state** shows 
 <details>
 <summary><b>On a phone</b></summary>
 
-- **landfallHQ** in the header goes to Today. **☰** opens Contacts, Offers, Analytics, Profile and Settings.
+- **LandfallHQ** in the header goes to Today. **☰** opens Contacts, Offers, Analytics, Profile and Settings.
 - The tab bar holds Today, Review, **+** (add a job), Pipeline and DOL (when DOL tracking is on; otherwise Contacts).
 - Wide tables, such as the DOL log (when DOL tracking is on), scroll sideways inside their own box.
 

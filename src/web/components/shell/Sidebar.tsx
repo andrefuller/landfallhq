@@ -73,7 +73,7 @@ export function Sidebar() {
 				{expanded ? (
 					<Wordmark className="h-7 max-w-full shrink-0 text-foreground" />
 				) : (
-					<img src="/icons/favicon.svg" alt="landfallhq" className="size-8 shrink-0 rounded-lg" />
+					<img src="/icons/favicon.svg" alt="LandfallHQ" className="size-8 shrink-0 rounded-lg" />
 				)}
 			</div>
 			{sidebarTop.map((i) => (

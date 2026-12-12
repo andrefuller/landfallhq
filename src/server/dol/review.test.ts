@@ -66,7 +66,7 @@ describe('DOL tracking off', () => {
 describe('the daily search suggestion names the leads saved', () => {
 	it('lists up to three saved jobs, and says when none were a fit', () => {
 		expect(reviewActivity(4, [])).toBe(
-			'Searched job alerts and company job boards for leads in landfallhq: reviewed 4 job matches, none a fit to apply to',
+			'Searched job alerts and company job boards for leads in LandfallHQ: reviewed 4 job matches, none a fit to apply to',
 		);
 		const saved = [
 			{ title: 'Designer', company: 'Acme' },
@@ -75,7 +75,7 @@ describe('the daily search suggestion names the leads saved', () => {
 			{ title: 'UX Lead', company: 'Hooli' },
 		];
 		expect(reviewActivity(9, saved)).toBe(
-			'Searched job alerts and company job boards for leads in landfallhq: reviewed 9 job matches and saved 4 to apply to: Designer at Acme; Staff Designer at Globex; Design Lead at Initech; and 1 more',
+			'Searched job alerts and company job boards for leads in LandfallHQ: reviewed 9 job matches and saved 4 to apply to: Designer at Acme; Staff Designer at Globex; Design Lead at Initech; and 1 more',
 		);
 	});
 
