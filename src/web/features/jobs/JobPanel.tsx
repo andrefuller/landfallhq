@@ -305,15 +305,21 @@ export function JobPanel({
 							}
 				}
 			/>
-			{job.application && <ApplicationCard application={job.application} />}
+			{job.application && <ApplicationCard application={job.application} answers={false} />}
 			{/* The offer moment's follow-up has its own Add offer details meanwhile. */}
 			{!offerPlaying && <OfferLine job={job} onSaved={changed} />}
 			<SectionCard title="Notes & prep" fold={fold(true)}>
 				<NotesForm key={job.id} job={job} onSaved={changed} />
 			</SectionCard>
+			{/* Making things for this job and changing it: Tailor, then what a recruiter sent (one updates
+			    the job, the other logs the conversation; logging a call by hand is the Activity tab's own
+			    form), then Delete. It folds in every view, open to start. */}
 			<SectionCard
-				title="Tailor"
-				fold={fold(false, 'Resume, cover letter and screening answers for this job')}
+				title="Tailor & more"
+				fold={{
+					defaultOpen: true,
+					hint: 'Tailor, update from text or PDF, paste a thread, delete',
+				}}
 			>
 				<div className="grid gap-g13 px-g21 py-g13">
 					<p className="text-muted-foreground">
@@ -328,25 +334,27 @@ export function JobPanel({
 					>
 						<WandSparklesIcon aria-hidden /> Tailor
 					</Button>
+					<div className="flex flex-wrap gap-g8 border-border border-t pt-g13">
+						<Button
+							type="button"
+							variant="outline"
+							className={btn}
+							onClick={() => setUpdating(true)}
+						>
+							<FileTextIcon aria-hidden /> Update from text or PDF
+						</Button>
+						<Button
+							type="button"
+							variant="outline"
+							className={btn}
+							onClick={() => setPasting(true)}
+						>
+							<ClipboardPasteIcon aria-hidden /> Paste a thread
+						</Button>
+						<DeleteButton onClick={() => setDeleting(true)} />
+					</div>
 				</div>
 			</SectionCard>
-			{/* Both take what a recruiter sent: one updates the job, the other logs the conversation.
-			    Logging a call by hand is the Activity tab's own form. Stacked, Delete joins them. */}
-			<SectionCard
-				title={split ? 'From a message' : 'More'}
-				fold={fold(false, 'Update from text or PDF, paste a thread, delete')}
-			>
-				<div className="flex flex-wrap gap-g8 px-g21 py-g13">
-					<Button type="button" variant="outline" className={btn} onClick={() => setUpdating(true)}>
-						<FileTextIcon aria-hidden /> Update from text or PDF
-					</Button>
-					<Button type="button" variant="outline" className={btn} onClick={() => setPasting(true)}>
-						<ClipboardPasteIcon aria-hidden /> Paste a thread
-					</Button>
-					{!split && <DeleteButton onClick={() => setDeleting(true)} />}
-				</div>
-			</SectionCard>
-			{split && <DeleteButton onClick={() => setDeleting(true)} />}
 		</>
 	);
 
@@ -499,10 +507,8 @@ export function JobPanel({
 												<Requirements key={`req-${job.id}`} job={job} onSaved={changed} bare />
 											</div>
 										</SectionCard>
-										<SectionCard
-											title={job.company.name}
-											fold={fold(false, 'Website, size, industry and document color')}
-										>
+										{/* Always open: size and industry are worth a glance. */}
+										<SectionCard title={job.company.name}>
 											<div className="px-g21 py-g13">
 												<CompanyCard
 													key={job.company.id}

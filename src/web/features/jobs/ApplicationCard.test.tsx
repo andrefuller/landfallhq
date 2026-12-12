@@ -51,4 +51,26 @@ describe('ApplicationCard', () => {
 		expect(screen.getByText('Salary expectations')).toBeInTheDocument();
 		expect(screen.getByText('$180k')).toBeInTheDocument();
 	});
+
+	it('leaves the standard answers out when asked, as the job page does', () => {
+		render(
+			<ApplicationCard
+				answers={false}
+				application={{
+					date: '2026-11-01',
+					method: null,
+					resume: { versionId: 11, n: 2, hasPdf: false },
+					cover: null,
+					answers: null,
+					standardAnswers: [{ label: 'Salary expectations', text: '$180k' }],
+				}}
+			/>,
+		);
+		expect(screen.getByText('Applied Nov 1')).toBeInTheDocument();
+		expect(
+			screen.getByRole('link', { name: 'Resume v2 (opens in a new tab)' }),
+		).toBeInTheDocument();
+		expect(screen.queryByText('Standard answers shown')).toBeNull();
+		expect(screen.queryByText('$180k')).toBeNull();
+	});
 });
