@@ -25,16 +25,20 @@ function StandardAnswersShown({ answers }: { answers: AppliedInfo['standardAnswe
 
 /**
  * What was sent: the date and method, and the exact versions pinned at that moment. The job's
- * Overview shows it as "Application"; the Apply tab, once submitted, as "Submitted".
+ * page shows it as "Application", just the state; the Apply tab, once submitted, as "Submitted",
+ * with the standard answers Apply showed.
  */
 export function ApplicationCard({
 	application,
 	title = 'Application',
 	verb = 'Applied',
+	answers = true,
 }: {
 	application: AppliedInfo;
 	title?: string;
 	verb?: string;
+	/** False to leave out the standard answers Apply showed. */
+	answers?: boolean;
 }) {
 	const docs = [
 		['Resume', application.resume],
@@ -70,7 +74,7 @@ export function ApplicationCard({
 					</div>
 				) : null,
 			)}
-			<StandardAnswersShown answers={application.standardAnswers} />
+			{answers && <StandardAnswersShown answers={application.standardAnswers} />}
 		</SectionCard>
 	);
 }

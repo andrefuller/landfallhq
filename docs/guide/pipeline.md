@@ -2,9 +2,9 @@
 
 # Pipeline, jobs and contacts
 
-The pipeline is the list of every job you track, grouped by status. Each job opens as its own page. On the left are the job's emails waiting for your OK (**From your email**), above its tabs: Job, People, Activity, Interviews and Tasks. On the right is what to do next: status, the fit, your notes, **Tailor**, and the **From a message** card with **Update from text or PDF** and **Paste a thread**. To log a call or email yourself, use the **Activity** tab. **← Pipeline** goes back to the list.
+The pipeline is the list of every job you track, grouped by status. Each job opens as its own page. On the left are the job's emails waiting for your OK (**From your email**), above its tabs: Job, People, Activity, Interviews and Tasks. On the right is what to do next: status, the fit, the application (when you applied, how, and the versions you sent), your notes, and **Tailor & more**: **Tailor**, **Update from text or PDF**, **Paste a thread** and **Delete job**. **Tailor & more** starts open and folds from its heading. To log a call or email yourself, use the **Activity** tab. **← Pipeline** goes back to the list.
 
-On a screen narrower than 1280px, the status, pay and **Apply** sit under the job title, and the right-hand column becomes a **Summary** tab, first in the row: the fit, your notes, **Tailor**, and **More** (the **From a message** buttons and **Delete job**). Each section opens and closes from its heading; **Tailor**, **More** and the company start closed, with a line saying what's inside. The fit's **See all requirements** opens the **Job** tab.
+On a screen narrower than 1280px, the status, pay and **Apply** sit under the job title, and the right-hand column becomes a **Summary** tab, first in the row: the fit, the application, your notes, and **Tailor & more**. Each section opens and closes from its heading, and all start open; a closed one has a line saying what's inside. On the **Job** tab the company's website, size and industry are always shown. The fit's **See all requirements** opens the **Job** tab.
 
 On the **Job** tab, requirements list what's missing and what's partly met first. Press **Edit** to remove a line or add one; **Done** puts the list back.
 
@@ -47,7 +47,7 @@ Opening a job from the list (or going Forward to it in the browser) grows its ro
 <details>
 <summary><b>Update a job from a message or PDF</b></summary>
 
-- On the job page, the **From a message** card in the Actions column (**More**, on the Summary tab, on a narrower screen) has **Update from text or PDF**. Paste a recruiter's message, or **Choose a PDF** (up to 10 MB), then **Read it**.
+- On the job page, **Tailor & more** in the Actions column (on the Summary tab, on a narrower screen) has **Update from text or PDF**. Paste a recruiter's message, or **Choose a PDF** (up to 10 MB), then **Read it**.
 - The review lists each change as old → new, all ticked: Title, Location, Work mode, How to apply and Salary range. Untick anything, then **Save n changes**.
 - Must-haves and nice-to-haves only gain new items ("+ …"); nothing you have is removed.
 - An empty description is filled in. Otherwise the recruiter's details are added under a dated heading such as "From the recruiter (Nov 23):" and never replace what is there.
@@ -79,7 +79,7 @@ Opening a job from the list (or going Forward to it in the browser) grows its ro
 <details>
 <summary><b>Deleting jobs and rounds</b></summary>
 
-**Delete job** (at the foot of the job page's right column, or under **More** on the Summary tab on a narrower screen) shows what goes first.
+**Delete job** (in **Tailor & more**, in the job page's right column or on the Summary tab on a narrower screen) shows what goes first.
 
 - **Goes:** interviews, Calendar events and Gmail drafts the app made, applications, tailored documents and PDFs, in-app drafts, and unconfirmed DOL suggestions.
 - **Stays, unlinked:** contacts, their emails and calls, tasks, mail and logged DOL entries.

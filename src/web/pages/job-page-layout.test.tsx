@@ -180,8 +180,11 @@ describe('the job page', () => {
 		expect(next).toHaveLength(
 			controlCount(actions) - kept.reduce((n, k) => n + interactive(k).length, 0),
 		);
-		expect(next.length).toBeLessThanOrEqual(4);
-		expect(next.map((el) => el.textContent?.trim())).toEqual([
+		// One section holds them, open to start; its heading folds it.
+		const [heading, ...todo] = next;
+		expect(heading).toHaveAttribute('aria-expanded', 'true');
+		expect(heading?.textContent?.trim()).toBe('Tailor & more');
+		expect(todo.map((el) => el.textContent?.trim())).toEqual([
 			'Tailor',
 			'Update from text or PDF',
 			'Paste a thread',
@@ -191,19 +194,22 @@ describe('the job page', () => {
 		expect(within(actions).queryByRole('button', { name: /Log a call/ })).toBeNull();
 	});
 
-	it('stacked, Summary shows the fit and your notes; the rest waits behind closed headings', async () => {
+	it('stacked, Summary shows the fit, your notes and Tailor & more, all open', async () => {
 		const { article } = await openJob('Summary');
 		const summary = within(article).getByRole('tabpanel', { name: 'Summary' });
 		const notes = within(summary).getByRole('region', { name: 'Notes & prep' });
-		// Outside your notes: the fit's heading and Score fit, then two closed headings.
+		// Outside your notes: the fit's heading and Score fit, then Tailor & more and what's in it.
 		const rest = interactive(summary)
 			.filter((el) => !notes.contains(el))
 			.map((el) => el.textContent?.trim());
 		expect(rest).toEqual([
 			'Fit',
 			'Score fit',
-			'TailorResume, cover letter and screening answers for this job',
-			'MoreUpdate from text or PDF, paste a thread, delete',
+			'Tailor & more',
+			'Tailor',
+			'Update from text or PDF',
+			'Paste a thread',
+			'Delete job',
 		]);
 	});
 });

@@ -110,19 +110,9 @@ async function openTab(name: string) {
 	await userEvent.click(await screen.findByRole('tab', { name }));
 }
 
-/** Stacked, a closed section opens from its heading. */
-async function openSection(title: string) {
-	const region = await screen.findByRole('region', { name: title });
-	await userEvent.click(within(region).getByRole('button', { expanded: false }));
-}
-
-/** Opens Tailor's section and presses its Tailor button (not the heading, which says Tailor too). */
+/** Presses the Tailor button in Tailor & more, which starts open. */
 async function tailor() {
-	await openSection('Tailor');
-	const [button] = screen
-		.getAllByRole('button', { name: 'Tailor' })
-		.filter((b) => !b.hasAttribute('aria-expanded'));
-	await userEvent.click(button as HTMLElement);
+	await userEvent.click(await screen.findByRole('button', { name: 'Tailor' }));
 }
 
 /** Runs `run` with the page split in two, as on a screen 1280px or wider. */
@@ -137,18 +127,52 @@ async function wide(run: () => Promise<void>) {
 }
 
 describe('JobPanel', () => {
-	it('split, the From a message card offers Update from text or PDF and Paste a thread', async () => {
+	it('split, Tailor & more folds too, open to start: Tailor, both ways in from a message, Delete', async () => {
 		await wide(async () => {
 			setup();
-			const card = await screen.findByRole('region', { name: 'From a message' });
+			const card = await screen.findByRole('region', { name: 'Tailor & more' });
 			expect(screen.getByRole('complementary', { name: 'Actions' }).contains(card)).toBe(true);
-			expect(within(card).getByRole('button', { name: 'Paste a thread' })).toBeInTheDocument();
+			const [toggle, ...actions] = within(card).getAllByRole('button');
+			expect(toggle).toHaveAttribute('aria-expanded', 'true');
+			expect(actions.map((b) => b.textContent?.trim())).toEqual([
+				'Tailor',
+				'Update from text or PDF',
+				'Paste a thread',
+				'Delete job',
+			]);
+			// The only folding section split: the rest stay as they are.
+			expect(screen.getAllByRole('button', { expanded: true })).toEqual([toggle]);
+			await userEvent.click(toggle as HTMLElement);
+			expect(toggle).toHaveAttribute('aria-expanded', 'false');
+			expect(screen.queryByRole('button', { name: 'Delete job' })).toBeNull();
+			await userEvent.click(toggle as HTMLElement);
 			await userEvent.click(within(card).getByRole('button', { name: 'Update from text or PDF' }));
 			expect(await screen.findByRole('dialog', { name: 'Update Staff Engineer' })).toBeTruthy();
 		});
 	});
 
-	it('stacked, the Summary tab comes first: fit and notes open, Tailor and More closed', async () => {
+	it('the Application card shows where it stands, not the standard answers Apply showed', async () => {
+		setup({
+			'GET /api/jobs/1': () => ({
+				...detail(),
+				application: {
+					date: '2026-12-08',
+					method: 'Web site',
+					resume: { versionId: 11, n: 1, hasPdf: true },
+					cover: null,
+					answers: null,
+					standardAnswers: [{ label: 'Salary expectations', text: '$220K+' }],
+				},
+			}),
+		});
+		const card = await screen.findByRole('region', { name: 'Application' });
+		expect(within(card).getByText('Applied Dec 8 · Web site')).toBeInTheDocument();
+		expect(within(card).getByRole('link', { name: 'Resume v1 PDF' })).toBeInTheDocument();
+		expect(screen.queryByText('Standard answers shown')).toBeNull();
+		expect(screen.queryByText('$220K+')).toBeNull();
+	});
+
+	it('stacked, the Summary tab comes first: fit, notes and Tailor & more all open', async () => {
 		setup({
 			'GET /api/jobs/1': () => ({
 				...detail(),
@@ -173,25 +197,30 @@ describe('JobPanel', () => {
 		expect(toggle('Fit')).toHaveAttribute('aria-expanded', 'true');
 		expect(toggle('Notes & prep')).toHaveAttribute('aria-expanded', 'true');
 		expect(within(summary).getByRole('textbox', { name: 'Notes' })).toBeInTheDocument();
-		// Closed, a section says what's inside, and its buttons are out of reach until it opens.
-		const more = toggle('More');
-		expect(more).toHaveAttribute('aria-expanded', 'false');
-		expect(more).toHaveTextContent('Update from text or PDF, paste a thread, delete');
-		expect(toggle('Tailor')).toHaveAttribute('aria-expanded', 'false');
-		expect(screen.queryByRole('button', { name: 'Delete job' })).toBeNull();
-		await userEvent.click(more);
+		const more = toggle('Tailor & more');
 		expect(more).toHaveAttribute('aria-expanded', 'true');
-		const opened = within(summary).getByRole('region', { name: 'More' });
+		const opened = within(summary).getByRole('region', { name: 'Tailor & more' });
 		expect(
 			within(opened)
 				.getAllByRole('button')
 				.map((b) => b.textContent?.trim()),
-		).toEqual(['More', 'Update from text or PDF', 'Paste a thread', 'Delete job']);
+		).toEqual([
+			'Tailor & more',
+			'Tailor',
+			'Update from text or PDF',
+			'Paste a thread',
+			'Delete job',
+		]);
+		// Closed, it says what's inside, and its buttons are out of reach until it opens.
+		await userEvent.click(more);
+		expect(more).toHaveAttribute('aria-expanded', 'false');
+		expect(more).toHaveTextContent('Tailor, update from text or PDF, paste a thread, delete');
+		expect(screen.queryByRole('button', { name: 'Delete job' })).toBeNull();
 		// No Actions column stacked: everything in it is on Summary.
 		expect(screen.queryByRole('complementary', { name: 'Actions' })).toBeNull();
 	});
 
-	it("stacked, the Job tab's sections: the role and requirements open, the company closed", async () => {
+	it("stacked, the Job tab's sections: the role and requirements fold open; the company is always shown", async () => {
 		setup({
 			'GET /api/jobs/1': () => ({
 				...detail(),
@@ -228,8 +257,10 @@ describe('JobPanel', () => {
 		expect(within(region('About the role')).getByRole('button', { expanded: true })).toBeTruthy();
 		const reqs = region('Requirements · 2');
 		const reqToggle = within(reqs).getByRole('button', { expanded: true });
-		const company = within(region('Acme')).getByRole('button', { expanded: false });
-		expect(company).toHaveTextContent('Website, size, industry and document color');
+		// The company never folds: its size and industry are always in view.
+		const company = region('Acme');
+		expect(within(company).getByRole('heading', { name: 'Acme' }).closest('button')).toBeNull();
+		expect(within(company).getByText('Size')).toBeVisible();
 		// Closed, Requirements says how the lines fit.
 		await userEvent.click(reqToggle);
 		expect(reqToggle).toHaveTextContent('1 missing · 0 partly · 1 met');
@@ -250,7 +281,6 @@ describe('JobPanel', () => {
 			},
 		});
 		expect(await screen.findByRole('heading', { level: 1, name: 'Staff Engineer' })).toBeTruthy();
-		await openSection('More');
 		await userEvent.click(screen.getByRole('button', { name: 'Update from text or PDF' }));
 		await userEvent.type(
 			await screen.findByRole('textbox', { name: "Paste the recruiter's message" }),
@@ -1740,8 +1770,7 @@ describe('JobPanel: what you sent', () => {
 describe('JobPanel: paste a thread', () => {
 	it('opens the thread flow, and its read carries the job', async () => {
 		const calls = setup({ 'POST /api/paste/thread': () => NORTHWIND_REVIEW });
-		await openSection('More');
-		await userEvent.click(screen.getByRole('button', { name: 'Paste a thread' }));
+		await userEvent.click(await screen.findByRole('button', { name: 'Paste a thread' }));
 		const dialog = await screen.findByRole('dialog', { name: 'Paste a thread' });
 		await userEvent.type(within(dialog).getByLabelText('Thread text'), 'Hi, thanks!');
 		await userEvent.click(within(dialog).getByRole('button', { name: 'Read' }));
@@ -2147,8 +2176,7 @@ describe('JobPanel: prep brief', () => {
 				<JobPanel jobId={1} timeZone={TZ} onClose={onClose} onChanged={onChanged} />
 			</MemoryRouter>,
 		);
-		await openSection('More');
-		await userEvent.click(screen.getByRole('button', { name: 'Delete job' }));
+		await userEvent.click(await screen.findByRole('button', { name: 'Delete job' }));
 		const dialog = await screen.findByRole('dialog', { name: 'Delete Staff Engineer at Acme?' });
 		expect(calls.filter((c) => c.method === 'DELETE')).toEqual([]);
 		await userEvent.click(within(dialog).getByRole('button', { name: 'Delete job' }));
